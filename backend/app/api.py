@@ -13,6 +13,7 @@ from app.db import get_db
 from app.limits import check_limits, client_ip, hash_ip, remaining
 from app.models import Project, Run, RunEvent, RunKind, Session, Version
 from app.runs.manager import Report, RunManager
+from app.runs.restore import restore_version
 from app.schemas import (
     CopiedOut,
     EventOut,
@@ -21,6 +22,7 @@ from app.schemas import (
     ProjectOut,
     ProjectSummary,
     PromptIn,
+    RestoredOut,
     RunOut,
     StartedOut,
     VersionOut,
@@ -154,6 +156,13 @@ async def break_project(project_id: str, request: Request, db: Db, visitor: Visi
 @router.get("/versions/{version_id}")
 async def get_version(version: VisibleVersion) -> VersionOut:
     return VersionOut.model_validate(version)
+
+
+@router.post("/versions/{version_id}/restore", status_code=201)
+async def restore(version: VisibleVersion, db: Db, visitor: Visitor) -> RestoredOut:
+    await editable_project(db, visitor, version.project_id)
+    restored = await restore_version(db, version)
+    return RestoredOut(version_id=restored.id)
 
 
 @router.post("/versions/{version_id}/reports", status_code=204)

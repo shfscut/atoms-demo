@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { applyEvent, chooseVersion } from './project'
+import { applyEvent, chooseVersion, restoredSince } from './project'
 import type { Project, RunEvent, Version } from './types'
 
 const version = (number: number, status: Version['status'], source: Version['source'] = 'edit'): Version => ({
@@ -54,4 +54,12 @@ test('stopping an edit goes back to the current version', () => {
   }
   p.runs[0].status = 'unverified'
   expect(chooseVersion(p)?.id).toBe('v2')
+})
+
+test('a restored version is newer than the failed run before it', () => {
+  const p = project([version(1, 'ok'), { ...version(2, 'ok', 'restore'), created_at: '2026-01-02T00:00:00Z' }], 'v2')
+  p.runs[0].created_at = '2026-01-01T00:00:00Z'
+  expect(restoredSince(p)).toBe(true)
+  p.runs[0].created_at = '2026-01-03T00:00:00Z'
+  expect(restoredSince(p)).toBe(false)
 })

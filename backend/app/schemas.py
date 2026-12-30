@@ -90,3 +90,7 @@ class StartedOut(Out):
 
 class CopiedOut(Out):
     project_id: str
+
+
+class RestoredOut(Out):
+    version_id: str

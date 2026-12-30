@@ -20,3 +20,7 @@ export function copyAppData(from: string, to: string) {
   const data = localStorage.getItem(key(from))
   if (data !== null) saveAppData(to, JSON.parse(data))
 }
+
+export function clearAppData(projectId: string) {
+  localStorage.removeItem(key(projectId))
+}

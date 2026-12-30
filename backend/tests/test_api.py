@@ -7,9 +7,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import events
 from app.main import create_app
-from app.models import Project, Run, RunStatus
+from app.models import Project, Run, RunStatus, add_version
 from app.runs.manager import RunManager
-from tests.helpers import APP, FakeAlex, fake_break, fake_build, until
+from tests.helpers import APP, FINISHED, FakeAlex, fake_break, fake_build, until
 
 
 @pytest_asyncio.fixture
@@ -256,3 +256,67 @@ async def test_break(clients):
     response = await mine.post(url)
     assert response.status_code == 201
     await until(response.json()["run_id"], RunStatus.verifying)
+
+
+async def add_versions(db, project_id, *rows):
+    """Adds versions given as (source, status, files) and returns their ids."""
+    added = []
+    for source, status, files in rows:
+        version = await add_version(db, project_id, source, status=status, files=files, js=files["/src/App.tsx"], css="")
+        added.append(version.id)
+    await db.commit()
+    return added
+
+
+async def test_restore(clients, db):
+    mine, other = clients
+    project_id, first = await finished_project(mine)
+    old = {"/src/App.tsx": "old", "/SPEC.md": "旧规格"}
+    new = {"/src/App.tsx": "new", "/SPEC.md": "新规格"}
+    second, _ = await add_versions(db, project_id, ("edit", "ok", old), ("edit", "ok", new))
+    before = (await mine.get(f"/api/projects/{project_id}")).json()
+
+    assert (await other.post(f"/api/versions/{second}/restore")).status_code == 404
+    response = await mine.post(f"/api/versions/{second}/restore")
+    assert response.status_code == 201
+    restored = response.json()["version_id"]
+    after = (await mine.get(f"/api/projects/{project_id}")).json()
+    last = after["versions"][-1]
+    assert (last["id"], last["number"], last["source"], last["status"]) == (restored, 4, "restore", "ok")
+    assert last["base_version_id"] == second and after["current_version_id"] == restored
+    assert len(after["versions"]) == 4 and len(after["runs"]) == len(before["runs"])
+    assert after["remaining"] == before["remaining"]
+    detail = (await mine.get(f"/api/versions/{restored}")).json()
+    assert detail["files"] == old and detail["js"] == "old"
+
+
+async def test_edit_continues_from_the_restored_version(clients, manager, db):
+    mine, _ = clients
+    project_id, _ = await finished_project(mine)
+    old = {"/src/App.tsx": "old", "/SPEC.md": "旧规格"}
+    [version_id] = await add_versions(db, project_id, ("edit", "ok", old))
+    await mine.post(f"/api/versions/{version_id}/restore")
+    run_id = (await mine.post(f"/api/projects/{project_id}/messages", json={"content": "改"})).json()["run_id"]
+    await until(run_id, RunStatus.verifying, *FINISHED)
+    task = manager._run_alex.tasks[-1]
+    assert (task.files, task.spec) == ({"/src/App.tsx": "old"}, "旧规格")
+    assert any("恢复" in content for _, content in task.history)
+
+
+async def test_only_working_versions_can_be_restored(clients, db):
+    mine, _ = clients
+    project_id, _ = await finished_project(mine)
+    files = {"/src/App.tsx": "x"}
+    rows = [("edit", "error", files), ("edit", "unverified", files), ("edit", "pending", files), ("break", "ok", files)]
+    for version_id in await add_versions(db, project_id, *rows):
+        response = await mine.post(f"/api/versions/{version_id}/restore")
+        assert (response.status_code, response.json()["error"]["code"]) == (409, "cannot_restore")
+
+
+async def test_no_restore_during_a_run(clients):
+    mine, _ = clients
+    project_id, version_id = await finished_project(mine)
+    run_id = (await mine.post(f"/api/projects/{project_id}/break")).json()["run_id"]
+    await until(run_id, RunStatus.verifying)
+    response = await mine.post(f"/api/versions/{version_id}/restore")
+    assert (response.status_code, response.json()["error"]["code"]) == (409, "busy")

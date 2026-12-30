@@ -38,3 +38,11 @@ export function chooseVersion({ versions, runs, current_version_id }: Project): 
   const abandoned = ['stopped', 'interrupted'].includes(runs.find(r => r.id === latest.run_id)?.status ?? '')
   return latest.number > current.number && !abandoned ? latest : current
 }
+
+/** Whether a version was restored after the last run, whose outcome then no longer matters. */
+export function restoredSince({ versions, runs }: Project): boolean {
+  const last = versions.at(-1)
+  return last?.source === 'restore' && Date.parse(last.created_at) > Date.parse(runs.at(-1)?.created_at ?? '')
+}
+
+export const canRestore = (version: Version) => version.status === 'ok' && version.source !== 'break'

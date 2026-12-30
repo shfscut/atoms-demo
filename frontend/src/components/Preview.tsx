@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { loadAppData, saveAppData } from '@/lib/appData'
-import { chooseVersion, isActive } from '@/lib/project'
+import { canRestore, chooseVersion, isActive } from '@/lib/project'
 import { describeRun, lastError, MAX_REPAIRS } from '@/lib/steps'
-import type { AppError, Project, Report, VersionDetail } from '@/lib/types'
+import type { AppError, Project, Report, Version, VersionDetail } from '@/lib/types'
 import type { useVersion } from '@/lib/useVersion'
 import { buildSrcdoc, SANDBOX } from '@/preview/srcdoc'
 import { createVerifier } from '@/preview/verifier'
@@ -91,32 +91,38 @@ function Cover({ busy, title, children }: { busy?: boolean; title: string; child
 
 interface PreviewProps {
   project: Project
+  viewed: Version | null // An earlier version the visitor wants to see instead of the current one.
   loaded: ReturnType<typeof useVersion>
   onReport(versionId: string, report: Report): Promise<void>
 }
 
-export function Preview({ project, loaded, onReport }: PreviewProps) {
-  const version = chooseVersion(project)
+export function Preview({ project, viewed, loaded, onReport }: PreviewProps) {
+  const version = viewed ?? chooseVersion(project)
   const run = project.runs.find(isActive)
   const lastRun = project.runs.at(-1)
   // A crashed app is taken down until the next version arrives. If none does, the old one starts afresh.
-  const crash = run && version?.status !== 'pending' ? lastError(run) : null
+  const crash = run && !viewed && version?.status !== 'pending' ? lastError(run) : null
   const repairing = crash !== null
   const id = version?.id
   const { detail, error, attempt, reload } = loaded
   const [allowed, setAllowed] = useState<string | null>(null) // The version the visitor or a live run started.
   const [reported, setReported] = useState<string | null>(null) // The version whose result has been sent.
+  const [crashed, setCrashed] = useState<string | null>(null) // An earlier version that failed while being viewed.
 
   async function report(result: Report) {
     if (!id) return
+    if (viewed) {
+      if (result.result === 'error') setCrashed(id)
+      return
+    }
     // If this fails, the server gives up waiting by itself, and the version can be verified again.
     await onReport(id, result)
     setReported(id)
   }
 
   const frozeBefore = id !== undefined && allowed !== id && localStorage.getItem(startingKey(id)) !== null
-  const mayRun = version && (allowed === id || !frozeBefore)
-  const checking = version?.status === 'unverified' && reported !== id
+  const mayRun = version && (!viewed || canRestore(viewed)) && (allowed === id || !frozeBefore)
+  const checking = !viewed && version?.status === 'unverified' && reported !== id
   useEffect(() => {
     if (!mayRun || !detail || !id) return
     setAllowed(id)
@@ -128,6 +134,7 @@ export function Preview({ project, loaded, onReport }: PreviewProps) {
     localStorage.removeItem(startingKey(id))
     setAllowed(id)
     setReported(null)
+    setCrashed(null)
     reload()
   }
 
@@ -147,6 +154,10 @@ export function Preview({ project, loaded, onReport }: PreviewProps) {
     else if (lastRun) cover = <Cover title="这次没有生成成功">{lastRun.end_reason ?? '可以在对话里重新提出要求。'}</Cover>
   } else if (error) {
     cover = <Cover title="应用没有加载出来"><p className="mb-3">{error}</p><Button variant="outline" onClick={start}>重新加载</Button></Cover>
+  } else if (viewed && !canRestore(viewed)) {
+    cover = <Cover title={viewed.status === 'unverified' ? '这个版本没有验证过' : '这个版本会崩溃'}>所以这里不运行它。可以查看它的文档和代码。</Cover>
+  } else if (viewed && crashed === id) {
+    cover = <Cover title="这个版本现在打不开"><p className="mb-3">它可能读不了较新版本保存的应用数据。</p><Button variant="outline" onClick={start}>再试一次</Button></Cover>
   } else if (!mayRun) {
     cover = <Cover title="这个版本上次没有打开成功"><p className="mb-3">它可能会让页面变慢或卡住。</p><Button onClick={start}>运行这个版本</Button></Cover>
   } else if (version.status === 'pending' || checking) {
@@ -157,7 +168,7 @@ export function Preview({ project, loaded, onReport }: PreviewProps) {
 
   return (
     <div className="flex h-full flex-col">
-      {version?.status === 'unverified' && mayRun && !checking && (
+      {!viewed && version?.status === 'unverified' && mayRun && !checking && (
         <div className="flex items-center gap-3 border-b bg-run-soft px-4 py-2">
           <span className="flex-1">未能验证这个版本是否正常。</span>
           <Button variant="outline" size="sm" onClick={start}>重新验证</Button>

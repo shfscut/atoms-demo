@@ -11,6 +11,7 @@ from app.builder import break_app, build
 from app.db import create_tables, session_factory
 from app.limits import LimitReached
 from app.runs.manager import CannotBreak, NothingToRetry, ProjectBusy, RunManager
+from app.runs.restore import CannotRestore
 from app.seed import seed_examples
 from app.session import IsExample, NotFound
 
@@ -49,6 +50,10 @@ def create_app(manager: RunManager | None = None) -> FastAPI:
     @app.exception_handler(CannotBreak)
     async def cannot_break(request: Request, error: CannotBreak):
         return _error(409, "cannot_break", "这个应用暂时没法弄坏")
+
+    @app.exception_handler(CannotRestore)
+    async def cannot_restore(request: Request, error: CannotRestore):
+        return _error(409, "cannot_restore", "只能恢复运行正常的版本")
 
     @app.exception_handler(NothingToRetry)
     async def nothing_to_retry(request: Request, error: NothingToRetry):

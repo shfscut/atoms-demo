@@ -4,12 +4,13 @@ import { CodeView } from '@/components/CodeView'
 import { Composer } from '@/components/Composer'
 import { DocView } from '@/components/DocView'
 import { Preview } from '@/components/Preview'
+import { ClearData } from '@/components/ClearData'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { VersionRail } from '@/components/VersionRail'
 import { api, ApiError } from '@/lib/api'
-import { copyAppData } from '@/lib/appData'
-import { chooseVersion } from '@/lib/project'
+import { clearAppData, copyAppData } from '@/lib/appData'
+import { canRestore, chooseVersion, restoredSince } from '@/lib/project'
 import { navigate } from '@/lib/route'
 import { draftSpec, lastError, MAX_REPAIRS } from '@/lib/steps'
 import { useRun } from '@/lib/useRun'
@@ -22,6 +23,7 @@ const TONE = { ok: 'bg-ok-soft text-ok', bad: 'bg-bad-soft text-bad', run: 'bg-r
 function badge(project: Project, run?: Run): [keyof typeof TONE, string] | null {
   if (run && run.repair_count > 0 && run.status !== 'verifying') return ['run', `正在修复 ${run.repair_count}/${MAX_REPAIRS}`]
   if (run) return ['run', { queued: '排队中', working: '正在开发', building: '正在打包', verifying: '正在验证' }[run.status as 'queued']]
+  if (restoredSince(project)) return ['ok', '运行正常']
   const last = project.runs.at(-1)
   if (last?.status === 'failed' && lastError(last)) return ['bad', '修复未成功']
   const version = chooseVersion(project)
@@ -33,10 +35,16 @@ function badge(project: Project, run?: Run): [keyof typeof TONE, string] | null 
 
 export function Workspace({ projectId }: { projectId: string }) {
   const { project, run, error, refresh } = useRun(projectId)
-  const shown = project ? chooseVersion(project) : null
+  const latest = project ? chooseVersion(project) : null
+  const [viewedId, setViewedId] = useState<string | null>(null)
+  // A new version has to run to be verified, so it takes over from the one being viewed.
+  if (viewedId && latest && (latest.status === 'pending' || latest.id === viewedId)) setViewedId(null)
+  const viewed = project?.versions.find(v => v.id === viewedId) ?? null
+  const shown = viewed ?? latest
   const loaded = useVersion(shown?.id)
   const [tab, setTab] = useState<'app' | 'doc' | 'code'>('app')
   const [breaking, setBreaking] = useState(false)
+  const [restoring, setRestoring] = useState(false)
   const [notice, setNotice] = useState('')
   const [side, setSide] = useState<'chat' | 'app'>('chat') // Small screens show one side at a time.
 
@@ -74,6 +82,15 @@ export function Workspace({ projectId }: { projectId: string }) {
 
   const state = badge(project, run)
   const draft = run && draftSpec(run)
+  const showDraft = tab === 'doc' && draft && !viewed
+  const previous = shown ? project.versions.findLast(v => v.number < shown.number) : undefined
+
+  async function restore() {
+    if (!viewed) return
+    setRestoring(true)
+    await act(api.restore(viewed.id).then(() => setViewedId(null)))
+    setRestoring(false)
+  }
   return (
     <div className="flex h-dvh flex-col">
       <header className="flex items-center gap-3 border-b bg-card px-4 py-2">
@@ -110,35 +127,54 @@ export function Workspace({ projectId }: { projectId: string }) {
                 <TabsTrigger value="code">代码</TabsTrigger>
               </TabsList>
             </Tabs>
-            <Button
-              variant="outline"
-              className="border-bad/40 text-bad hover:bg-bad-soft hover:text-bad"
-              title="故意改坏代码，看它怎么发现并修好"
-              disabled={breaking || Boolean(run) || shown?.status !== 'ok' || project.remaining === 0}
-              onClick={async () => {
-                setTab('app')
-                setBreaking(true)
-                await act(change(api.break))
-                setBreaking(false)
-              }}
-            >
-              💥 弄坏它
-            </Button>
+            <div className="flex items-center gap-1">
+              <ClearData
+                disabled={!loaded.detail || shown?.status === 'pending'}
+                onClear={() => {
+                  clearAppData(project.id)
+                  loaded.reload()
+                }}
+              />
+              <Button
+                variant="outline"
+                className="border-bad/40 text-bad hover:bg-bad-soft hover:text-bad"
+                title="故意改坏代码，看它怎么发现并修好"
+                disabled={breaking || Boolean(run) || viewed !== null || shown?.status !== 'ok' || project.remaining === 0}
+                onClick={async () => {
+                  setTab('app')
+                  setBreaking(true)
+                  await act(change(api.break))
+                  setBreaking(false)
+                }}
+              >
+                💥 弄坏它
+              </Button>
+            </div>
           </div>
           {notice && <p role="alert" className="mx-4 mb-2 rounded-lg bg-bad-soft px-3 py-2 text-bad">{notice}</p>}
-          <VersionRail versions={project.versions} shownId={shown?.id} />
+          {/* The key makes it scroll to the shown version when a small screen switches to this side. */}
+          <VersionRail key={side} versions={project.versions} shownId={shown?.id} onSelect={setViewedId} />
+          {viewed && (
+            <div className="mx-4 mb-2 flex flex-wrap items-center gap-2 rounded-lg bg-run-soft px-3 py-2">
+              <span className="mr-auto">正在查看版本 {viewed.number}</span>
+              {canRestore(viewed) && !project.is_example && (
+                <Button size="sm" disabled={Boolean(run) || restoring} onClick={restore}>恢复这个版本</Button>
+              )}
+              <Button size="sm" variant="outline" onClick={() => setViewedId(null)}>回到当前版本</Button>
+            </div>
+          )}
           <div className="relative mx-4 mb-4 min-h-0 flex-1 overflow-hidden rounded-xl border bg-white">
             {/* The app stays mounted behind the other tabs so that it keeps running. */}
             <div className={cn('h-full', tab !== 'app' && 'hidden')}>
-              <Preview project={project} loaded={loaded} onReport={(id, report) => act(api.report(id, report))} />
+              <Preview project={project} viewed={viewed} loaded={loaded} onReport={(id, report) => act(api.report(id, report))} />
             </div>
-            {tab === 'doc' && draft && <DocView spec={draft} draft />}
-            {tab !== 'app' && !(tab === 'doc' && draft) &&
+            {showDraft && <DocView spec={draft} draft />}
+            {tab !== 'app' && !showDraft &&
               (loaded.detail ? (
                 tab === 'doc' ? (
                   <DocView spec={loaded.detail.files['/SPEC.md']} draft={false} />
                 ) : (
-                  <CodeView version={loaded.detail} />
+                  <CodeView key={loaded.detail.id} version={loaded.detail} previous={previous} />
                 )
               ) : (
                 <p className="grid h-full place-content-center text-muted-foreground">
