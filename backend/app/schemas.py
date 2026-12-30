@@ -86,3 +86,7 @@ class ProjectOut(Out):
 class StartedOut(Out):
     project_id: str
     run_id: str
+
+
+class CopiedOut(Out):
+    project_id: str

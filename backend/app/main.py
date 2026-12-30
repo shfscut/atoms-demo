@@ -8,10 +8,11 @@ from app import api
 from app.agents.alex import run_alex
 from app.agents.emma import run_emma
 from app.builder import break_app, build
-from app.db import create_tables
+from app.db import create_tables, session_factory
 from app.limits import LimitReached
 from app.runs.manager import CannotBreak, NothingToRetry, ProjectBusy, RunManager
-from app.session import NotFound
+from app.seed import seed_examples
+from app.session import IsExample, NotFound
 
 
 def _error(status: int, code: str, message: str) -> JSONResponse:
@@ -21,6 +22,8 @@ def _error(status: int, code: str, message: str) -> JSONResponse:
 @asynccontextmanager
 async def _lifespan(app: FastAPI):
     await create_tables()
+    async with session_factory()() as db:
+        await seed_examples(db)
     await app.state.manager.recover()
     yield
     await app.state.manager.close()
@@ -34,6 +37,10 @@ def create_app(manager: RunManager | None = None) -> FastAPI:
     @app.exception_handler(NotFound)
     async def not_found(request: Request, error: NotFound):
         return _error(404, "not_found", "找不到这个项目")
+
+    @app.exception_handler(IsExample)
+    async def is_example(request: Request, error: IsExample):
+        return _error(409, "example", "示例不能直接修改，请先复制一份")
 
     @app.exception_handler(ProjectBusy)
     async def busy(request: Request, error: ProjectBusy):

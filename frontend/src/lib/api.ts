@@ -30,6 +30,7 @@ export const api = {
   home: () => request<Home>('GET', '/projects'),
   createProject: (prompt: string) => request<{ project_id: string; run_id: string }>('POST', '/projects', { prompt }),
   project: (id: string) => request<Project>('GET', `/projects/${id}`),
+  copy: (projectId: string) => request<{ project_id: string }>('POST', `/projects/${projectId}/copy`),
   sendMessage: (projectId: string, content: string) =>
     request<{ project_id: string; run_id: string }>('POST', `/projects/${projectId}/messages`, { content }),
   retry: (projectId: string) =>

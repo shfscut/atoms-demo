@@ -14,6 +14,7 @@ from app.limits import check_limits, client_ip, hash_ip, remaining
 from app.models import Project, Run, RunEvent, RunKind, Session, Version
 from app.runs.manager import Report, RunManager
 from app.schemas import (
+    CopiedOut,
     EventOut,
     HomeOut,
     MessageIn,
@@ -25,7 +26,8 @@ from app.schemas import (
     VersionOut,
     VersionSummary,
 )
-from app.session import NotFound, current_session, owned_project
+from app.seed import copy_example
+from app.session import NotFound, current_session, editable_project, owned_project
 
 router = APIRouter(prefix="/api")
 
@@ -111,11 +113,20 @@ async def get_project(project_id: str, db: Db, visitor: Visitor) -> ProjectOut:
     )
 
 
+@router.post("/projects/{project_id}/copy", status_code=201)
+async def copy_project(project_id: str, db: Db, visitor: Visitor) -> CopiedOut:
+    example = await owned_project(db, visitor, project_id)
+    if not example.is_example:
+        raise NotFound
+    project = await copy_example(db, example, visitor.id)
+    return CopiedOut(project_id=project.id)
+
+
 @router.post("/projects/{project_id}/messages", status_code=201)
 async def send_message(
     project_id: str, body: MessageIn, request: Request, db: Db, visitor: Visitor, manager: Manager
 ) -> StartedOut:
-    project = await owned_project(db, visitor, project_id)
+    project = await editable_project(db, visitor, project_id)
     ip_hash = hash_ip(client_ip(request))
     await check_limits(db, visitor.id, ip_hash)
     run = await manager.start(project.id, RunKind.edit, prompt=body.content, session_id=visitor.id, ip_hash=ip_hash)
@@ -124,7 +135,7 @@ async def send_message(
 
 @router.post("/projects/{project_id}/retry", status_code=201)
 async def retry(project_id: str, request: Request, db: Db, visitor: Visitor, manager: Manager) -> StartedOut:
-    project = await owned_project(db, visitor, project_id)
+    project = await editable_project(db, visitor, project_id)
     ip_hash = hash_ip(client_ip(request))
     await check_limits(db, visitor.id, ip_hash)
     run = await manager.retry(project.id, session_id=visitor.id, ip_hash=ip_hash)
@@ -133,7 +144,7 @@ async def retry(project_id: str, request: Request, db: Db, visitor: Visitor, man
 
 @router.post("/projects/{project_id}/break", status_code=201)
 async def break_project(project_id: str, request: Request, db: Db, visitor: Visitor, manager: Manager) -> StartedOut:
-    project = await owned_project(db, visitor, project_id)
+    project = await editable_project(db, visitor, project_id)
     ip_hash = hash_ip(client_ip(request))
     await check_limits(db, visitor.id, ip_hash)
     run = await manager.start_break(project.id, session_id=visitor.id, ip_hash=ip_hash)

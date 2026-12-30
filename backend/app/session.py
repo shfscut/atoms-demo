@@ -13,6 +13,10 @@ class NotFound(Exception):
     pass
 
 
+class IsExample(Exception):
+    pass
+
+
 async def current_session(
     response: Response, sid: str | None = Cookie(default=None), db: AsyncSession = Depends(get_db)
 ) -> Session:
@@ -33,4 +37,12 @@ async def owned_project(db: AsyncSession, session: Session, project_id: str) -> 
     project = await db.get(Project, project_id)
     if project is None or not (project.is_example or project.session_id == session.id):
         raise NotFound
+    return project
+
+
+async def editable_project(db: AsyncSession, session: Session, project_id: str) -> Project:
+    """Like `owned_project`, but refuses examples, which have to be copied first."""
+    project = await owned_project(db, session, project_id)
+    if project.is_example:
+        raise IsExample
     return project

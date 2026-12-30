@@ -1,0 +1,149 @@
+{
+  "key": "snake",
+  "title": "贪吃蛇",
+  "prompt": "做一个贪吃蛇小游戏：点“开始”后才出发，方向键控制，显示得分和最高分，撞墙或撞到自己就结束，可以暂停和重新开始。棋盘在左、得分和按钮在右，棋盘边长 400 像素；手机上改为上下排列，并显示方向按钮。",
+  "reply": "已完成贪吃蛇小游戏，支持开始、暂停、继续、重新开始、键盘与手机方向按钮操作。得分、最高分和撞墙／撞自身判定均已实现，最高分会保存在当前浏览器中。",
+  "files": {
+    "/SPEC.md": "# 贪吃蛇\n\n## 目标\n提供无需联网、打开即玩的单人贪吃蛇，支持电脑键盘和手机方向按钮操作。\n\n## 功能清单\n- 棋盘为 20×20 格；蛇初始长度 3 格，食物随机出现在空格。（假设）\n- 点击“开始”后蛇才移动；每吃一个食物增长一格、得 10 分，移动速度固定。（假设）\n- 方向键控制移动，禁止直接转向相反方向。\n- 撞墙或撞到自己时结束，显示本局得分。\n- 实时显示得分和最高分；最高分保存在当前浏览器中。\n- 支持暂停、继续和重新开始；重新开始清空本局得分并恢复初始状态。\n\n## 主要交互\n- 初始状态棋盘静止，“开始”可用；开始后按钮切换为“暂停”。\n- 暂停时蛇和计时停止，点击“继续”恢复。\n- 游戏结束后显示“重新开始”；运行中也可直接重新开始。\n- 手机显示上、下、左、右四个按钮，点击即改变方向。\n- 刷新页面后保留最高分，本局进度不保留。（假设）\n\n## 界面风格\n简洁清晰。桌面端棋盘在左，得分、最高分和按钮在右；棋盘为 400×400 像素。手机端改为上下排列，方向按钮位于棋盘下方并便于点击；窄屏时棋盘等比缩放以适应屏幕。（假设）\n\n## 验收点\n- 未点击“开始”时蛇不移动；点击后开始移动。\n- 四个方向键及手机方向按钮均能正确控制，且不能直接反向。\n- 吃到食物后蛇变长，得分增加 10。\n- 分别撞墙、撞自身，游戏均立即结束。\n- 暂停后位置不变，继续后恢复；重新开始后得分为 0、蛇恢复初始状态。\n- 创造最高分并刷新页面，最高分仍保留。\n- 桌面检查棋盘为 400×400 像素；手机检查为上下布局且方向按钮可用。\n\n## 不做什么\n不做关卡、调速、音效、排行榜、多人模式及联网功能。\n\n## 关键决定\n- 最高分仅保存在当前浏览器：应用无后端，且符合单人使用场景。\n- 采用固定速度：减少设置项，保持规则简单。\n- 禁止直接反向：避免误触导致立即撞到自己。",
+    "/src/App.tsx": "import { Keyboard, Pause, Play, RotateCcw, Smartphone, Trophy } from \"lucide-react\";\nimport { DirectionPad } from \"./DirectionPad\";\nimport { GameBoard } from \"./GameBoard\";\nimport { useSnakeGame } from \"./useSnakeGame\";\n\nexport default function App() {\n  const {\n    snake,\n    food,\n    direction,\n    status,\n    score,\n    bestScore,\n    togglePlay,\n    restart,\n    changeDirection,\n  } = useSnakeGame();\n\n  const primaryLabel = {\n    idle: \"开始游戏\",\n    running: \"暂停游戏\",\n    paused: \"继续游戏\",\n    over: \"重新开始\",\n  }[status];\n\n  const statusLabel = {\n    idle: \"等待开始\",\n    running: \"游戏进行中\",\n    paused: \"已暂停\",\n    over: \"本局结束\",\n  }[status];\n\n  return (\n    <main className=\"min-h-screen bg-[#f8faf7] px-4 py-6 text-slate-800 sm:px-6 sm:py-10\">\n      <div className=\"mx-auto w-full max-w-[720px]\">\n        <header className=\"mb-6 flex items-end justify-between sm:mb-8\">\n          <div>\n            <div className=\"mb-2 flex items-center gap-2 text-xs font-semibold tracking-[0.2em] text-emerald-700\">\n              <span className=\"h-2 w-2 rounded-full bg-emerald-500\" />\n              经典小游戏\n            </div>\n            <h1 className=\"text-3xl font-black tracking-tight text-slate-900 sm:text-4xl\">贪吃蛇</h1>\n          </div>\n          <div className=\"hidden text-right text-xs leading-5 text-slate-400 sm:block\">\n            吃掉果实，不断成长\n            <br />\n            小心墙壁和自己的身体\n          </div>\n        </header>\n\n        <section className=\"flex flex-col items-start gap-6 md:flex-row md:gap-8\">\n          <div className=\"mx-auto w-full max-w-[400px] shrink-0 md:mx-0 md:w-[400px]\">\n            <GameBoard\n              snake={snake}\n              food={food}\n              direction={direction}\n              status={status}\n              score={score}\n            />\n            <DirectionPad onChange={changeDirection} />\n          </div>\n\n          <aside className=\"mx-auto flex w-full max-w-[400px] flex-1 flex-col md:mx-0 md:max-w-none md:pt-1\">\n            <div className=\"grid grid-cols-2 gap-3\">\n              <div className=\"rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm\">\n                <p className=\"text-xs font-medium text-slate-400\">本局得分</p>\n                <p className=\"mt-2 text-3xl font-black tabular-nums text-slate-900\">{score}</p>\n              </div>\n              <div className=\"rounded-2xl border border-amber-200/70 bg-amber-50/70 p-4\">\n                <p className=\"flex items-center gap-1.5 text-xs font-medium text-amber-700/70\">\n                  <Trophy size={13} /> 最高分\n                </p>\n                <p className=\"mt-2 text-3xl font-black tabular-nums text-amber-700\">{bestScore}</p>\n              </div>\n            </div>\n\n            <div className=\"mt-5 flex items-center gap-2 text-xs font-medium text-slate-500\">\n              <span\n                className={`h-2 w-2 rounded-full ${\n                  status === \"running\" ? \"animate-pulse bg-emerald-500\" : \"bg-slate-300\"\n                }`}\n              />\n              {statusLabel}\n            </div>\n\n            <div className=\"mt-4 space-y-3\">\n              <button\n                type=\"button\"\n                onClick={togglePlay}\n                className=\"flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-emerald-700 px-5 text-sm font-semibold text-white shadow-[0_6px_16px_rgba(4,120,87,0.18)] transition hover:bg-emerald-800 active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700\"\n              >\n                {status === \"running\" ? <Pause size={18} /> : <Play size={18} />}\n                {primaryLabel}\n              </button>\n              <button\n                type=\"button\"\n                onClick={restart}\n                className=\"flex h-12 w-full items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-5 text-sm font-semibold text-slate-600 transition hover:border-slate-300 hover:bg-slate-50 active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700\"\n              >\n                <RotateCcw size={17} />\n                重新开始\n              </button>\n            </div>\n\n            <div className=\"mt-6 hidden rounded-xl bg-slate-100/80 p-4 text-xs leading-6 text-slate-500 md:block\">\n              <p className=\"flex items-center gap-2 font-semibold text-slate-600\">\n                <Keyboard size={16} /> 操作提示\n              </p>\n              <p className=\"mt-1\">方向键控制移动，空格键暂停或继续。</p>\n              <p className=\"text-slate-400\">每颗果实 10 分，无法直接反向。</p>\n            </div>\n            <p className=\"mt-5 flex items-center justify-center gap-2 text-xs text-slate-400 md:hidden\">\n              <Smartphone size={14} /> 使用下方按钮控制方向\n            </p>\n          </aside>\n        </section>\n\n        <footer className=\"mt-8 text-center text-[11px] tracking-wide text-slate-400 md:mt-10 md:text-left\">\n          无需联网 · 最高分自动保存在当前浏览器\n        </footer>\n      </div>\n    </main>\n  );\n}\n",
+    "/src/game.ts": "export const BOARD_SIZE = 20;\nexport const CELL_SIZE = 20;\nexport const TICK_MS = 150;\n\nexport type Point = { x: number; y: number };\nexport type Direction = \"up\" | \"down\" | \"left\" | \"right\";\nexport type GameStatus = \"idle\" | \"running\" | \"paused\" | \"over\";\n\nexport const INITIAL_SNAKE: Point[] = [\n  { x: 9, y: 10 },\n  { x: 8, y: 10 },\n  { x: 7, y: 10 },\n];\n\nexport const DIRECTION_VECTORS: Record<Direction, Point> = {\n  up: { x: 0, y: -1 },\n  down: { x: 0, y: 1 },\n  left: { x: -1, y: 0 },\n  right: { x: 1, y: 0 },\n};\n\nexport function createFood(snake: Point[]): Point | null {\n  const occupied = new Set(snake.map((part) => `${part.x},${part.y}`));\n  const emptyCells: Point[] = [];\n\n  for (let y = 0; y < BOARD_SIZE; y += 1) {\n    for (let x = 0; x < BOARD_SIZE; x += 1) {\n      if (!occupied.has(`${x},${y}`)) emptyCells.push({ x, y });\n    }\n  }\n\n  if (emptyCells.length === 0) return null;\n  return emptyCells[Math.floor(Math.random() * emptyCells.length)];\n}\n",
+    "/src/GameBoard.tsx": "import type { Direction, GameStatus, Point } from \"./game\";\n\nconst statusCopy: Record<GameStatus, { title: string; detail: string }> = {\n  idle: { title: \"准备好了吗？\", detail: \"点击开始，用方向键控制小蛇\" },\n  running: { title: \"\", detail: \"\" },\n  paused: { title: \"游戏已暂停\", detail: \"休息一下，随时继续\" },\n  over: { title: \"游戏结束\", detail: \"别灰心，再试一次吧\" },\n};\n\ntype GameBoardProps = {\n  snake: Point[];\n  food: Point | null;\n  direction: Direction;\n  status: GameStatus;\n  score: number;\n};\n\nexport function GameBoard({ snake, food, direction, status, score }: GameBoardProps) {\n  const head = snake[0];\n  const eyeOffset = {\n    right: { first: [14, 6], second: [14, 14] },\n    left: { first: [6, 6], second: [6, 14] },\n    up: { first: [6, 6], second: [14, 6] },\n    down: { first: [6, 14], second: [14, 14] },\n  }[direction];\n\n  return (\n    <div className=\"relative aspect-square w-full max-w-[400px] overflow-hidden rounded-2xl border border-emerald-900/10 bg-[#f3f7ed] shadow-[0_16px_45px_rgba(31,54,40,0.12)]\">\n      <svg\n        viewBox=\"0 0 400 400\"\n        className=\"block h-full w-full\"\n        role=\"img\"\n        aria-label=\"20乘20格贪吃蛇棋盘\"\n      >\n        <defs>\n          <pattern id=\"board-grid\" width=\"20\" height=\"20\" patternUnits=\"userSpaceOnUse\">\n            <path d=\"M 20 0 L 0 0 0 20\" fill=\"none\" stroke=\"#dce6d4\" strokeWidth=\"0.7\" />\n          </pattern>\n        </defs>\n        <rect width=\"400\" height=\"400\" fill=\"url(#board-grid)\" />\n\n        {food && (\n          <g>\n            <circle cx={food.x * 20 + 10} cy={food.y * 20 + 10} r=\"7\" fill=\"#f97352\" />\n            <path\n              d={`M ${food.x * 20 + 10} ${food.y * 20 + 4} Q ${food.x * 20 + 13} ${food.y * 20} ${food.x * 20 + 16} ${food.y * 20 + 3}`}\n              fill=\"none\"\n              stroke=\"#4d7c59\"\n              strokeWidth=\"2\"\n              strokeLinecap=\"round\"\n            />\n          </g>\n        )}\n\n        {snake.slice(1).reverse().map((part, index) => (\n          <rect\n            key={`${part.x}-${part.y}-${index}`}\n            x={part.x * 20 + 2}\n            y={part.y * 20 + 2}\n            width=\"16\"\n            height=\"16\"\n            rx=\"5\"\n            fill={index % 2 === 0 ? \"#68a875\" : \"#5f9e6d\"}\n          />\n        ))}\n        <rect\n          x={head.x * 20 + 1.5}\n          y={head.y * 20 + 1.5}\n          width=\"17\"\n          height=\"17\"\n          rx=\"5.5\"\n          fill=\"#34724b\"\n        />\n        <circle\n          cx={head.x * 20 + eyeOffset.first[0]}\n          cy={head.y * 20 + eyeOffset.first[1]}\n          r=\"1.5\"\n          fill=\"white\"\n        />\n        <circle\n          cx={head.x * 20 + eyeOffset.second[0]}\n          cy={head.y * 20 + eyeOffset.second[1]}\n          r=\"1.5\"\n          fill=\"white\"\n        />\n      </svg>\n\n      {status !== \"running\" && (\n        <div className=\"absolute inset-0 flex items-center justify-center bg-[#f3f7ed]/80 p-6 backdrop-blur-[2px]\">\n          <div className=\"text-center\">\n            <p className=\"text-xl font-bold tracking-tight text-slate-800\">\n              {statusCopy[status].title}\n            </p>\n            {status === \"over\" && (\n              <p className=\"mt-2 text-4xl font-black tabular-nums text-emerald-700\">{score} 分</p>\n            )}\n            <p className=\"mt-2 text-sm text-slate-500\">{statusCopy[status].detail}</p>\n          </div>\n        </div>\n      )}\n    </div>\n  );\n}\n",
+    "/src/useSnakeGame.ts": "import { useCallback, useEffect, useRef, useState } from \"react\";\nimport {\n  BOARD_SIZE,\n  createFood,\n  DIRECTION_VECTORS,\n  INITIAL_SNAKE,\n  TICK_MS,\n  type Direction,\n  type GameStatus,\n  type Point,\n} from \"./game\";\n\nconst BEST_SCORE_KEY = \"snake-best-score\";\n\nfunction readBestScore() {\n  try {\n    const value = Number.parseInt(localStorage.getItem(BEST_SCORE_KEY) ?? \"0\", 10);\n    return Number.isFinite(value) && value >= 0 ? value : 0;\n  } catch {\n    return 0;\n  }\n}\n\nexport function useSnakeGame() {\n  const [snake, setSnake] = useState<Point[]>(INITIAL_SNAKE);\n  const [food, setFood] = useState<Point | null>(() => createFood(INITIAL_SNAKE));\n  const [direction, setDirection] = useState<Direction>(\"right\");\n  const [status, setStatus] = useState<GameStatus>(\"idle\");\n  const [score, setScore] = useState(0);\n  const [bestScore, setBestScore] = useState(readBestScore);\n  const queuedDirections = useRef<Direction[]>([]);\n\n  const restart = useCallback(() => {\n    const nextSnake = INITIAL_SNAKE.map((part) => ({ ...part }));\n    setSnake(nextSnake);\n    setFood(createFood(nextSnake));\n    setDirection(\"right\");\n    queuedDirections.current = [];\n    setScore(0);\n    setStatus(\"idle\");\n  }, []);\n\n  const togglePlay = useCallback(() => {\n    if (status === \"idle\" || status === \"paused\") {\n      setStatus(\"running\");\n    } else if (status === \"running\") {\n      setStatus(\"paused\");\n    } else {\n      restart();\n    }\n  }, [restart, status]);\n\n  const changeDirection = useCallback((nextDirection: Direction) => {\n    const queued = queuedDirections.current;\n    const current = queued.length > 0 ? queued[queued.length - 1] : direction;\n    const isOpposite =\n      (current === \"up\" && nextDirection === \"down\") ||\n      (current === \"down\" && nextDirection === \"up\") ||\n      (current === \"left\" && nextDirection === \"right\") ||\n      (current === \"right\" && nextDirection === \"left\");\n\n    if (nextDirection !== current && !isOpposite) {\n      queuedDirections.current = [...queued.slice(-1), nextDirection];\n    }\n  }, [direction]);\n\n  useEffect(() => {\n    if (status !== \"running\") return;\n\n    const timer = window.setInterval(() => {\n      setSnake((currentSnake) => {\n        const activeDirection = queuedDirections.current.shift() ?? direction;\n        if (activeDirection !== direction) setDirection(activeDirection);\n        const vector = DIRECTION_VECTORS[activeDirection];\n        const head = currentSnake[0];\n        const nextHead = { x: head.x + vector.x, y: head.y + vector.y };\n        const willEat = food?.x === nextHead.x && food.y === nextHead.y;\n        const bodyToCheck = willEat ? currentSnake : currentSnake.slice(0, -1);\n        const hitWall =\n          nextHead.x < 0 ||\n          nextHead.x >= BOARD_SIZE ||\n          nextHead.y < 0 ||\n          nextHead.y >= BOARD_SIZE;\n        const hitSelf = bodyToCheck.some(\n          (part) => part.x === nextHead.x && part.y === nextHead.y,\n        );\n\n        if (hitWall || hitSelf) {\n          setStatus(\"over\");\n          queuedDirections.current = [];\n          return currentSnake;\n        }\n\n        const nextSnake = [nextHead, ...currentSnake];\n        if (!willEat) nextSnake.pop();\n\n        if (willEat) {\n          const nextScore = score + 10;\n          setScore(nextScore);\n          if (nextScore > bestScore) {\n            setBestScore(nextScore);\n            try {\n              localStorage.setItem(BEST_SCORE_KEY, String(nextScore));\n            } catch {\n              // 浏览器禁用存储时，游戏仍可正常运行。\n            }\n          }\n          setFood(createFood(nextSnake));\n        }\n\n        return nextSnake;\n      });\n    }, TICK_MS);\n\n    return () => window.clearInterval(timer);\n  }, [bestScore, direction, food, score, status]);\n\n  useEffect(() => {\n    const handleKeyDown = (event: KeyboardEvent) => {\n      const directions: Record<string, Direction> = {\n        ArrowUp: \"up\",\n        ArrowDown: \"down\",\n        ArrowLeft: \"left\",\n        ArrowRight: \"right\",\n      };\n      const nextDirection = directions[event.key];\n      if (nextDirection) {\n        event.preventDefault();\n        changeDirection(nextDirection);\n      } else if (event.code === \"Space\") {\n        event.preventDefault();\n        togglePlay();\n      }\n    };\n\n    window.addEventListener(\"keydown\", handleKeyDown);\n    return () => window.removeEventListener(\"keydown\", handleKeyDown);\n  }, [changeDirection, togglePlay]);\n\n  return {\n    snake,\n    food,\n    direction,\n    status,\n    score,\n    bestScore,\n    togglePlay,\n    restart,\n    changeDirection,\n  };\n}\n",
+    "/src/DirectionPad.tsx": "import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp } from \"lucide-react\";\nimport type { Direction } from \"./game\";\n\ntype DirectionPadProps = {\n  onChange: (direction: Direction) => void;\n};\n\nconst buttons: { direction: Direction; label: string; icon: typeof ArrowUp; className: string }[] = [\n  { direction: \"up\", label: \"向上\", icon: ArrowUp, className: \"col-start-2 row-start-1\" },\n  { direction: \"left\", label: \"向左\", icon: ArrowLeft, className: \"col-start-1 row-start-2\" },\n  { direction: \"down\", label: \"向下\", icon: ArrowDown, className: \"col-start-2 row-start-2\" },\n  { direction: \"right\", label: \"向右\", icon: ArrowRight, className: \"col-start-3 row-start-2\" },\n];\n\nexport function DirectionPad({ onChange }: DirectionPadProps) {\n  return (\n    <div className=\"mt-5 flex flex-col items-center md:hidden\">\n      <p className=\"mb-3 text-xs font-medium tracking-widest text-slate-400\">滑动不如点一点</p>\n      <div className=\"grid grid-cols-3 grid-rows-2 gap-2\">\n        {buttons.map(({ direction, label, icon: Icon, className }) => (\n          <button\n            key={direction}\n            type=\"button\"\n            aria-label={label}\n            onPointerDown={(event) => {\n              event.preventDefault();\n              onChange(direction);\n            }}\n            className={`${className} flex h-16 w-20 touch-manipulation items-center justify-center rounded-2xl border border-slate-200 bg-white text-slate-700 shadow-sm transition active:scale-95 active:bg-emerald-50 active:text-emerald-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600`}\n          >\n            <Icon size={26} strokeWidth={2.2} />\n          </button>\n        ))}\n      </div>\n    </div>\n  );\n}\n"
+  },
+  "events": [
+    {
+      "type": "status",
+      "data": {
+        "status": "queued",
+        "repair_count": 0
+      }
+    },
+    {
+      "type": "status",
+      "data": {
+        "status": "working",
+        "repair_count": 0
+      }
+    },
+    {
+      "type": "step",
+      "data": {
+        "path": "/SPEC.md",
+        "agent": "emma",
+        "action": "start"
+      }
+    },
+    {
+      "type": "step",
+      "data": {
+        "path": "/SPEC.md",
+        "agent": "emma",
+        "action": "spec",
+        "content": "# 贪吃蛇\n\n## 目标\n提供无需联网、打开即玩的单人贪吃蛇，支持电脑键盘和手机方向按钮操作。\n\n## 功能清单\n- 棋盘为 20×20 格；蛇初始长度 3 格，食物随机出现在空格。（假设）\n- 点击“开始”后蛇才移动；每吃一个食物增长一格、得 10 分，移动速度固定。（假设）\n- 方向键控制移动，禁止直接转向相反方向。\n- 撞墙或撞到自己时结束，显示本局得分。\n- 实时显示得分和最高分；最高分保存在当前浏览器中。\n- 支持暂停、继续和重新开始；重新开始清空本局得分并恢复初始状态。\n\n## 主要交互\n- 初始状态棋盘静止，“开始”可用；开始后按钮切换为“暂停”。\n- 暂停时蛇和计时停止，点击“继续”恢复。\n- 游戏结束后显示“重新开始”；运行中也可直接重新开始。\n- 手机显示上、下、左、右四个按钮，点击即改变方向。\n- 刷新页面后保留最高分，本局进度不保留。（假设）\n\n## 界面风格\n简洁清晰。桌面端棋盘在左，得分、最高分和按钮在右；棋盘为 400×400 像素。手机端改为上下排列，方向按钮位于棋盘下方并便于点击；窄屏时棋盘等比缩放以适应屏幕。（假设）\n\n## 验收点\n- 未点击“开始”时蛇不移动；点击后开始移动。\n- 四个方向键及手机方向按钮均能正确控制，且不能直接反向。\n- 吃到食物后蛇变长，得分增加 10。\n- 分别撞墙、撞自身，游戏均立即结束。\n- 暂停后位置不变，继续后恢复；重新开始后得分为 0、蛇恢复初始状态。\n- 创造最高分并刷新页面，最高分仍保留。\n- 桌面检查棋盘为 400×400 像素；手机检查为上下布局且方向按钮可用。\n\n## 不做什么\n不做关卡、调速、音效、排行榜、多人模式及联网功能。\n\n## 关键决定\n- 最高分仅保存在当前浏览器：应用无后端，且符合单人使用场景。\n- 采用固定速度：减少设置项，保持规则简单。\n- 禁止直接反向：避免误触导致立即撞到自己。"
+      }
+    },
+    {
+      "type": "step",
+      "data": {
+        "path": "/src/App.tsx",
+        "agent": "alex",
+        "action": "read"
+      }
+    },
+    {
+      "type": "step",
+      "data": {
+        "path": "/src/game.ts",
+        "agent": "alex",
+        "action": "write"
+      }
+    },
+    {
+      "type": "step",
+      "data": {
+        "path": "/src/useSnakeGame.ts",
+        "agent": "alex",
+        "action": "write"
+      }
+    },
+    {
+      "type": "step",
+      "data": {
+        "path": "/src/GameBoard.tsx",
+        "agent": "alex",
+        "action": "write"
+      }
+    },
+    {
+      "type": "step",
+      "data": {
+        "path": "/src/DirectionPad.tsx",
+        "agent": "alex",
+        "action": "write"
+      }
+    },
+    {
+      "type": "step",
+      "data": {
+        "path": "/src/App.tsx",
+        "agent": "alex",
+        "action": "write"
+      }
+    },
+    {
+      "type": "step",
+      "data": {
+        "path": "",
+        "agent": "alex",
+        "action": "build"
+      }
+    },
+    {
+      "type": "status",
+      "data": {
+        "status": "building",
+        "repair_count": 0
+      }
+    },
+    {
+      "type": "version",
+      "data": {
+        "id": "",
+        "number": 1,
+        "source": "generate",
+        "status": "pending"
+      }
+    },
+    {
+      "type": "status",
+      "data": {
+        "status": "verifying",
+        "repair_count": 0
+      }
+    },
+    {
+      "type": "version",
+      "data": {
+        "id": "",
+        "number": 1,
+        "source": "generate",
+        "status": "ok"
+      }
+    },
+    {
+      "type": "message",
+      "data": {
+        "role": "alex",
+        "content": "已完成贪吃蛇小游戏，支持开始、暂停、继续、重新开始、键盘与手机方向按钮操作。得分、最高分和撞墙／撞自身判定均已实现，最高分会保存在当前浏览器中。"
+      }
+    },
+    {
+      "type": "done",
+      "data": {
+        "reason": null,
+        "status": "succeeded"
+      }
+    }
+  ]
+}

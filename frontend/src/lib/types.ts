@@ -3,7 +3,7 @@ export const MAX_PROMPT = 2000
 export type RunStatus =
   | 'queued' | 'working' | 'building' | 'verifying'
   | 'succeeded' | 'failed' | 'unverified' | 'stopped' | 'interrupted'
-export type RunKind = 'generate' | 'edit' | 'break' | 'repair' | 'retry'
+export type RunKind = 'generate' | 'edit' | 'break' | 'repair' | 'retry' | 'example'
 export type VersionStatus = 'pending' | 'ok' | 'error' | 'unverified'
 export type VersionSource = 'generate' | 'edit' | 'repair' | 'break' | 'restore'
 

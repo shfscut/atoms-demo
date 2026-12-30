@@ -1,8 +1,9 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Button } from '@/components/ui/button'
 import { api, ApiError } from '@/lib/api'
+import { cn } from '@/lib/utils'
 import { navigate } from '@/lib/route'
-import { MAX_PROMPT, type Home as HomeData } from '@/lib/types'
+import { MAX_PROMPT, type Home as HomeData, type ProjectSummary } from '@/lib/types'
 
 const IDEAS = [
   ['贪吃蛇', '做一个贪吃蛇小游戏：方向键控制，显示得分，撞墙或撞到自己就结束，可以重新开始。'],
@@ -10,6 +11,46 @@ const IDEAS = [
   ['待办清单', '做一个待办清单，可以按优先级筛选，刷新后数据还在。'],
   ['房贷计算器', '做一个房贷计算器，对比等额本息和等额本金。'],
 ]
+
+interface ListProps {
+  title: string
+  note: string
+  projects: ProjectSummary[]
+  columns?: boolean // Examples stand side by side and need no date.
+}
+
+function ProjectList({ title, note, projects, columns = false }: ListProps) {
+  return (
+    <section className="mt-12">
+      <h2 className="text-lg font-bold">{title}</h2>
+      <p className="mb-3 text-muted-foreground">{note}</p>
+      <ul className={cn('grid grid-cols-1 gap-2', columns && 'sm:grid-cols-3')}>
+        {projects.map(p => (
+          <li key={p.id}>
+            <a
+              href={`/p/${p.id}`}
+              onClick={e => {
+                if (e.metaKey || e.ctrlKey) return
+                e.preventDefault()
+                navigate(`/p/${p.id}`)
+              }}
+              className={cn('flex items-center gap-3 rounded-xl border bg-card px-4 py-3 hover:border-muted-foreground', columns && 'py-5')}
+            >
+              <b className="min-w-0 flex-1 truncate">{p.title}</b>
+              {columns ? (
+                <span className="text-[13px] text-muted-foreground">打开 →</span>
+              ) : (
+                <time className="text-[13px] text-muted-foreground" dateTime={p.created_at}>
+                  {new Date(p.created_at).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
+                </time>
+              )}
+            </a>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
 
 export function Home() {
   const [data, setData] = useState<HomeData | null>(null)
@@ -81,27 +122,11 @@ export function Home() {
         ))}
       </div>
 
+      {data && data.examples.length > 0 && (
+        <ProjectList title="先看看成品" note="不用等，打开就能用。也可以点“弄坏它”，看它自己修好。" projects={data.examples} columns />
+      )}
       {data && data.projects.length > 0 && (
-        <section className="mt-12">
-          <h2 className="text-lg font-bold">我的项目</h2>
-          <p className="mb-3 text-muted-foreground">保存在这个浏览器对应的匿名身份下，清除 Cookie 后会找不回。</p>
-          <ul className="grid grid-cols-1 gap-2">
-            {data.projects.map(p => (
-              <li key={p.id}>
-                <a
-                  href={`/p/${p.id}`}
-                  onClick={e => { if (!e.metaKey && !e.ctrlKey) { e.preventDefault(); navigate(`/p/${p.id}`) } }}
-                  className="flex items-center gap-3 rounded-xl border bg-card px-4 py-3 hover:border-muted-foreground"
-                >
-                  <b className="min-w-0 flex-1 truncate">{p.title}</b>
-                  <time className="text-[13px] text-muted-foreground" dateTime={p.created_at}>
-                    {new Date(p.created_at).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
-                  </time>
-                </a>
-              </li>
-            ))}
-          </ul>
-        </section>
+        <ProjectList title="我的项目" note="保存在这个浏览器对应的匿名身份下，清除 Cookie 后会找不回。" projects={data.projects} />
       )}
     </main>
   )

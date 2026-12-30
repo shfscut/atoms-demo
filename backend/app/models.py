@@ -34,6 +34,7 @@ class RunKind(StrEnum):
     break_ = "break"
     repair = "repair"
     retry = "retry"
+    example = "example"  # A ready-made one, not counted against any limit.
 
 
 class VersionStatus(StrEnum):

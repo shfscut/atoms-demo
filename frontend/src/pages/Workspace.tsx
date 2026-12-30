@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { VersionRail } from '@/components/VersionRail'
 import { api, ApiError } from '@/lib/api'
+import { copyAppData } from '@/lib/appData'
 import { chooseVersion } from '@/lib/project'
 import { navigate } from '@/lib/route'
 import { draftSpec, lastError, MAX_REPAIRS } from '@/lib/steps'
@@ -39,6 +40,15 @@ export function Workspace({ projectId }: { projectId: string }) {
   const [notice, setNotice] = useState('')
   const [side, setSide] = useState<'chat' | 'app'>('chat') // Small screens show one side at a time.
 
+  /** Runs a change on the project. An example is copied first, and the visitor continues in the copy. */
+  async function change(action: (id: string) => Promise<unknown>) {
+    if (!project?.is_example) return action(projectId)
+    const { project_id: copyId } = await api.copy(projectId)
+    copyAppData(projectId, copyId)
+    await action(copyId)
+    navigate(`/p/${copyId}`)
+  }
+
   async function act(request: Promise<unknown>) {
     setNotice('')
     await request.catch((e: ApiError) => setNotice(e.message))
@@ -68,7 +78,10 @@ export function Workspace({ projectId }: { projectId: string }) {
     <div className="flex h-dvh flex-col">
       <header className="flex items-center gap-3 border-b bg-card px-4 py-2">
         <Button variant="outline" onClick={() => navigate('/')}>← 首页</Button>
-        <h1 className="min-w-0 flex-1 truncate font-bold">{project.title}</h1>
+        <h1 className="min-w-0 flex-1 truncate font-bold">
+          {project.title}
+          {project.is_example && <span className="ml-2 rounded bg-secondary px-1.5 py-0.5 text-xs font-normal text-muted-foreground">示例</span>}
+        </h1>
         {state && <span role="status" className={cn('rounded-full px-3 py-0.5 text-[13px] font-semibold whitespace-nowrap', TONE[state[0]])}>{state[1]}</span>}
         <Tabs value={side} onValueChange={v => setSide(v as 'chat' | 'app')} className="md:hidden">
           <TabsList>
@@ -80,7 +93,12 @@ export function Workspace({ projectId }: { projectId: string }) {
       <div className="grid min-h-0 flex-1 md:grid-cols-[minmax(300px,380px)_1fr]">
         <div className={cn('min-h-0', side !== 'chat' && 'max-md:hidden')}>
           <Chat runs={project.runs} onRetry={() => act(api.retry(project.id))}>
-            <Composer project={project} run={run} refresh={refresh} />
+            <Composer
+              project={project}
+              run={run}
+              refresh={refresh}
+              onSend={async content => void (await change(id => api.sendMessage(id, content)))}
+            />
           </Chat>
         </div>
         <main className={cn('flex min-h-0 min-w-0 flex-col', side !== 'app' && 'max-md:hidden')}>
@@ -100,7 +118,7 @@ export function Workspace({ projectId }: { projectId: string }) {
               onClick={async () => {
                 setTab('app')
                 setBreaking(true)
-                await act(api.break(project.id))
+                await act(change(api.break))
                 setBreaking(false)
               }}
             >

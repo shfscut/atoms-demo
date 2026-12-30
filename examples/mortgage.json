@@ -1,0 +1,157 @@
+{
+  "key": "mortgage",
+  "title": "房贷计算器",
+  "prompt": "做一个房贷计算器，对比等额本息和等额本金。",
+  "reply": "已完成房贷计算器，支持等额本息与等额本金对比、输入校验、逐月还款计划切换及本地输入恢复。已适配手机和电脑，并通过构建检查。",
+  "files": {
+    "/SPEC.md": "# 房贷计算器：双方案对比\n\n## 目标\n帮助用户基于同一贷款条件，直观对比等额本息与等额本金的月供变化和利息成本。\n\n## 功能清单\n- 输入贷款金额（万元）、年利率（%）、贷款期限（1～30年）。（假设）\n- 等额本息展示：每月月供、总利息、还款总额。\n- 等额本金展示：首月月供、末月月供、每月递减额、总利息、还款总额。\n- 展示两方案总利息与还款总额差额，并标明月供较低、总利息较低的方案。\n- 提供逐月还款计划，包含期次、月供、本金、利息、剩余本金，可切换查看两种方案。（假设）\n- 金额统一以元展示并保留两位小数；保存上次输入，刷新后自动恢复。（假设）\n\n## 主要交互\n填写条件后点击“开始计算”，同步更新对比结果与还款计划；修改输入后不自动计算。金额必须大于0，年利率不得小于0，期限须为整数；错误在对应输入框下方提示，且保留上次有效结果。点击“重置”恢复默认值并清空本地记录。\n\n## 界面风格\n单页卡片式布局，输入区在上、对比结果在下；重点数字醒目，差额用文字明确说明。还款计划采用可滚动表格，手机端可正常使用。\n\n## 验收点\n- 输入100万元、年利率3.6%、30年：等额本息月供约4546.45元；等额本金首月约5777.78元、每月递减约8.33元，总利息为541500元。\n- 年利率为0时，两方案每月本金相同，利息均为0，不出现无效数字。\n- 输入负数、空值、非整数期限或期限超过30年时，不能计算并显示明确提示。\n- 两方案各期本金合计均等于贷款金额，末期剩余本金为0。\n- 刷新页面后输入值保留；重置后恢复默认状态。\n\n## 不做什么\n不支持公积金与商贷组合、利率分段调整、提前还款、税费及购房资格评估；不导出文件、不分享结果、不联网、不收集个人身份信息。\n\n## 关键决定\n- 月利率按年利率÷12计算，期限按月还款：便于采用统一、可核对的计算口径。（假设）\n- 同时提供汇总与逐月计划：前者便于快速决策，后者能解释月供变化。\n- 仅保存输入、不保存计算结果：避免修改规则后展示过期结果，刷新后自动重算。",
+    "/src/App.tsx": "import { useState } from 'react';\nimport { ArrowRight, BadgePercent, Check, House, Info, PiggyBank, WalletCards } from 'lucide-react';\nimport InputPanel, { type InputErrors, type InputValues } from './components/InputPanel';\nimport PlanCard from './components/PlanCard';\nimport ScheduleTable from './components/ScheduleTable';\nimport { calculateMortgage, formatMoney, type MortgageInputs } from './mortgage';\n\nconst STORAGE_KEY = 'mortgage-calculator-inputs-v1';\nconst DEFAULT_VALUES: InputValues = { amountWan: '100', annualRate: '3.6', years: '30' };\n\nfunction validate(values: InputValues): { inputs: MortgageInputs | null; errors: InputErrors } {\n  const errors: InputErrors = {};\n  const numberPattern = /^(?:\\d+\\.?\\d*|\\.\\d+)$/;\n  const amountText = values.amountWan.trim();\n  const rateText = values.annualRate.trim();\n  const yearsText = values.years.trim();\n  const amount = Number(amountText);\n  const rate = Number(rateText);\n  const years = Number(yearsText);\n\n  if (!amountText) errors.amountWan = '请输入贷款金额';\n  else if (!numberPattern.test(amountText) || !Number.isFinite(amount) || amount <= 0) errors.amountWan = '贷款金额必须为大于 0 的数字';\n  if (!rateText) errors.annualRate = '请输入年利率';\n  else if (!numberPattern.test(rateText) || !Number.isFinite(rate) || rate < 0) errors.annualRate = '年利率必须为不小于 0 的数字';\n  if (!yearsText) errors.years = '请输入贷款期限';\n  else if (!/^\\d+$/.test(yearsText)) errors.years = '贷款期限必须为整数';\n  else if (years < 1 || years > 30) errors.years = '贷款期限须在 1～30 年之间';\n\n  return {\n    inputs: Object.keys(errors).length === 0 ? { amountWan: amount, annualRate: rate, years } : null,\n    errors,\n  };\n}\n\nfunction loadInitial() {\n  try {\n    const saved = localStorage.getItem(STORAGE_KEY);\n    if (saved) {\n      const parsed = JSON.parse(saved) as Partial<InputValues>;\n      const values = {\n        amountWan: typeof parsed.amountWan === 'string' ? parsed.amountWan : '',\n        annualRate: typeof parsed.annualRate === 'string' ? parsed.annualRate : '',\n        years: typeof parsed.years === 'string' ? parsed.years : '',\n      };\n      if (validate(values).inputs) return values;\n    }\n  } catch {\n    // 本地记录损坏或不可用时，使用默认贷款条件。\n  }\n  return DEFAULT_VALUES;\n}\n\nexport default function App() {\n  const [initialValues] = useState<InputValues>(loadInitial);\n  const [values, setValues] = useState<InputValues>(initialValues);\n  const [errors, setErrors] = useState<InputErrors>({});\n  const [result, setResult] = useState(() => calculateMortgage(validate(initialValues).inputs!));\n\n  const handleChange = (field: keyof InputValues, value: string) => {\n    setValues((current) => ({ ...current, [field]: value }));\n    setErrors((current) => ({ ...current, [field]: undefined }));\n  };\n\n  const handleCalculate = () => {\n    const { inputs, errors: nextErrors } = validate(values);\n    setErrors(nextErrors);\n    if (!inputs) return;\n    setResult(calculateMortgage(inputs));\n    try {\n      localStorage.setItem(STORAGE_KEY, JSON.stringify(values));\n    } catch {\n      // 存储不可用时仍保留本次计算结果。\n    }\n  };\n\n  const handleReset = () => {\n    setValues(DEFAULT_VALUES);\n    setErrors({});\n    setResult(calculateMortgage({ amountWan: 100, annualRate: 3.6, years: 30 }));\n    try { localStorage.removeItem(STORAGE_KEY); } catch { /* 无需阻断重置 */ }\n  };\n\n  const interestDifference = Math.abs(result.linear.totalInterest - result.annuity.totalInterest);\n  const paymentDifference = Math.abs(result.linear.totalPayment - result.annuity.totalPayment);\n  const sameInterest = interestDifference < 0.005;\n  const sameMonthly = Math.abs(result.linear.firstPayment - result.annuity.monthlyPayment) < 0.005;\n\n  return (\n    <div className=\"min-h-screen bg-[#f6f8f7] text-slate-900\">\n      <header className=\"border-b border-slate-200/70 bg-white/80\">\n        <div className=\"mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6 lg:px-8\">\n          <div className=\"flex items-center gap-2.5\">\n            <span className=\"flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-600 text-white\"><House size={19} strokeWidth={2.2} /></span>\n            <span className=\"text-base font-bold tracking-tight\">安居算</span>\n          </div>\n          <span className=\"rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-500\">房贷双方案对比</span>\n        </div>\n      </header>\n\n      <main className=\"mx-auto max-w-6xl px-4 pb-12 pt-9 sm:px-6 sm:pt-12 lg:px-8\">\n        <div className=\"mb-8 max-w-2xl\">\n          <div className=\"mb-3 inline-flex items-center gap-1.5 text-xs font-semibold tracking-wide text-emerald-700\"><BadgePercent size={15} /> 看清每一分利息</div>\n          <h1 className=\"text-3xl font-bold leading-tight tracking-tight text-slate-950 sm:text-[2.6rem]\">把月供和利息，<br className=\"sm:hidden\" />算得明明白白</h1>\n          <p className=\"mt-3 text-sm leading-6 text-slate-500 sm:text-base\">基于同一贷款条件，对比等额本息与等额本金，选择更适合你的还款节奏。</p>\n        </div>\n\n        <InputPanel values={values} errors={errors} onChange={handleChange} onCalculate={handleCalculate} onReset={handleReset} />\n\n        <div className=\"mt-10 space-y-6\">\n          <div className=\"flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between\">\n            <div>\n              <p className=\"mb-1 text-xs font-semibold uppercase tracking-[0.16em] text-emerald-700\">COMPARISON</p>\n              <h2 className=\"text-xl font-bold tracking-tight sm:text-2xl\">两种方案，差在哪里？</h2>\n            </div>\n            <p className=\"text-sm text-slate-500\">贷款本金 <span className=\"font-semibold text-slate-700\">¥{formatMoney(result.principal)}</span> · {result.months} 期</p>\n          </div>\n\n          <div className=\"grid gap-5 lg:grid-cols-2\">\n            <PlanCard plan={result.annuity} recommended={!sameInterest && result.annuity.totalInterest < result.linear.totalInterest} />\n            <PlanCard plan={result.linear} recommended={!sameInterest && result.linear.totalInterest < result.annuity.totalInterest} />\n          </div>\n\n          <section className=\"overflow-hidden rounded-3xl bg-slate-900 text-white\">\n            <div className=\"grid md:grid-cols-2 md:divide-x md:divide-white/10\">\n              <div className=\"p-5 sm:p-6\">\n                <div className=\"flex items-center gap-2 text-sm text-emerald-300\"><PiggyBank size={17} /> 利息与总额差额</div>\n                {sameInterest ? (\n                  <p className=\"mt-3 text-lg font-bold\">两种方案的总利息与还款总额相同</p>\n                ) : (\n                  <>\n                    <p className=\"mt-3 text-lg font-bold\">等额本金共少付利息 <span className=\"text-emerald-300\">¥{formatMoney(interestDifference)}</span></p>\n                    <p className=\"mt-1.5 text-sm text-slate-400\">还款总额相应少 ¥{formatMoney(paymentDifference)}</p>\n                  </>\n                )}\n              </div>\n              <div className=\"border-t border-white/10 p-5 sm:p-6 md:border-t-0\">\n                <div className=\"flex items-center gap-2 text-sm text-emerald-300\"><WalletCards size={17} /> 怎么选更合适</div>\n                <div className=\"mt-3 space-y-2 text-sm leading-6 text-slate-300\">\n                  <p className=\"flex items-start gap-2\"><Check className=\"mt-1 shrink-0 text-emerald-400\" size={15} /><span><strong className=\"text-white\">月供较低：{sameMonthly ? '两方案相同' : '等额本息'}</strong>，固定月供更利于规划支出</span></p>\n                  <p className=\"flex items-start gap-2\"><Check className=\"mt-1 shrink-0 text-emerald-400\" size={15} /><span><strong className=\"text-white\">总利息较低：{sameInterest ? '两方案相同' : '等额本金'}</strong>，适合前期还款能力充足</span></p>\n                </div>\n              </div>\n            </div>\n          </section>\n\n          <ScheduleTable result={result} />\n\n          <aside className=\"flex gap-3 rounded-2xl border border-slate-200 bg-white/60 p-4 text-xs leading-5 text-slate-500\">\n            <Info size={17} className=\"mt-0.5 shrink-0 text-slate-400\" />\n            <p>计算结果仅供参考，实际还款以贷款机构为准。本工具不考虑利率调整、提前还款及其他费用，所有金额均四舍五入至分，末期自动校准剩余本金。</p>\n          </aside>\n        </div>\n      </main>\n\n      <footer className=\"border-t border-slate-200/70 py-6 text-center text-xs text-slate-400\">\n        <span className=\"inline-flex items-center gap-2\">专注还款计算 <ArrowRight size={12} /> 不收集个人信息</span>\n      </footer>\n    </div>\n  );\n}\n",
+    "/src/mortgage.ts": "export type PlanType = 'annuity' | 'linear';\n\nexport interface MortgageInputs {\n  amountWan: number;\n  annualRate: number;\n  years: number;\n}\n\nexport interface PaymentRow {\n  period: number;\n  payment: number;\n  principal: number;\n  interest: number;\n  remaining: number;\n}\n\nexport interface PlanResult {\n  type: PlanType;\n  monthlyPayment: number;\n  firstPayment: number;\n  lastPayment: number;\n  monthlyDecrease: number;\n  totalInterest: number;\n  totalPayment: number;\n  rows: PaymentRow[];\n}\n\nexport interface MortgageResult {\n  annuity: PlanResult;\n  linear: PlanResult;\n  principal: number;\n  months: number;\n}\n\nconst cents = (value: number) => Math.round((value + Number.EPSILON) * 100) / 100;\n\nexport function calculateMortgage({ amountWan, annualRate, years }: MortgageInputs): MortgageResult {\n  const principal = cents(amountWan * 10000);\n  const months = years * 12;\n  const monthlyRate = annualRate / 100 / 12;\n  const annuityPayment = monthlyRate === 0\n    ? principal / months\n    : principal * monthlyRate * Math.pow(1 + monthlyRate, months) / (Math.pow(1 + monthlyRate, months) - 1);\n  const linearPrincipal = principal / months;\n\n  const buildRows = (type: PlanType): PaymentRow[] => {\n    let remaining = principal;\n    const rows: PaymentRow[] = [];\n\n    for (let period = 1; period <= months; period += 1) {\n      const interest = cents(remaining * monthlyRate);\n      const isLast = period === months;\n      const rawPrincipal = type === 'annuity' ? annuityPayment - interest : linearPrincipal;\n      const principalPart = isLast ? remaining : Math.min(remaining, cents(rawPrincipal));\n      const payment = cents(principalPart + interest);\n      remaining = cents(remaining - principalPart);\n      rows.push({ period, payment, principal: principalPart, interest, remaining });\n    }\n    return rows;\n  };\n\n  const makePlan = (type: PlanType, rows: PaymentRow[]): PlanResult => {\n    const totalInterest = cents(rows.reduce((sum, row) => sum + row.interest, 0));\n    const totalPayment = cents(rows.reduce((sum, row) => sum + row.payment, 0));\n    return {\n      type,\n      monthlyPayment: type === 'annuity' ? rows[0].payment : 0,\n      firstPayment: rows[0].payment,\n      lastPayment: rows[rows.length - 1].payment,\n      monthlyDecrease: type === 'linear' ? cents(rows[0].payment - rows[1].payment) : 0,\n      totalInterest,\n      totalPayment,\n      rows,\n    };\n  };\n\n  const annuityRows = buildRows('annuity');\n  const linearRows = buildRows('linear');\n  return {\n    annuity: makePlan('annuity', annuityRows),\n    linear: makePlan('linear', linearRows),\n    principal,\n    months,\n  };\n}\n\nexport const formatMoney = (value: number) =>\n  new Intl.NumberFormat('zh-CN', {\n    minimumFractionDigits: 2,\n    maximumFractionDigits: 2,\n  }).format(Number.isFinite(value) ? value : 0);\n",
+    "/src/components/PlanCard.tsx": "import { ArrowDownRight, CalendarDays, Equal, Landmark } from 'lucide-react';\nimport type { PlanResult } from '../mortgage';\nimport { formatMoney } from '../mortgage';\n\ninterface PlanCardProps {\n  plan: PlanResult;\n  recommended: boolean;\n}\n\nexport default function PlanCard({ plan, recommended }: PlanCardProps) {\n  const isAnnuity = plan.type === 'annuity';\n  return (\n    <article className={`relative overflow-hidden rounded-3xl border p-5 sm:p-6 ${isAnnuity ? 'border-slate-200 bg-white' : 'border-emerald-200 bg-emerald-50/45'}`}>\n      {recommended && <span className=\"absolute right-0 top-0 rounded-bl-2xl bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white\">利息更省</span>}\n      <div className=\"flex items-center gap-3\">\n        <span className={`flex h-10 w-10 items-center justify-center rounded-xl ${isAnnuity ? 'bg-slate-100 text-slate-600' : 'bg-emerald-100 text-emerald-700'}`}>\n          {isAnnuity ? <Equal size={20} /> : <ArrowDownRight size={20} />}\n        </span>\n        <div>\n          <h3 className=\"font-bold text-slate-900\">{isAnnuity ? '等额本息' : '等额本金'}</h3>\n          <p className=\"mt-0.5 text-xs text-slate-500\">{isAnnuity ? '月供固定，前期压力更平稳' : '月供递减，总利息支出更少'}</p>\n        </div>\n      </div>\n\n      <div className=\"mt-6 border-b border-slate-200/70 pb-5\">\n        <p className=\"text-sm text-slate-500\">{isAnnuity ? '每月月供' : '首月月供'}</p>\n        <p className=\"mt-1.5 flex items-baseline gap-1.5 font-bold tracking-tight text-slate-950\">\n          <span className=\"text-lg\">¥</span>\n          <span className=\"text-[2rem] leading-none sm:text-4xl\">{formatMoney(isAnnuity ? plan.monthlyPayment : plan.firstPayment)}</span>\n        </p>\n        {!isAnnuity && (\n          <div className=\"mt-4 flex gap-5 text-sm\">\n            <span className=\"text-slate-500\">末月 <strong className=\"ml-1 font-semibold text-slate-800\">¥{formatMoney(plan.lastPayment)}</strong></span>\n            <span className=\"text-slate-500\">每月递减 <strong className=\"ml-1 font-semibold text-emerald-700\">¥{formatMoney(plan.monthlyDecrease)}</strong></span>\n          </div>\n        )}\n      </div>\n\n      <dl className=\"mt-5 grid grid-cols-2 gap-4\">\n        <div>\n          <dt className=\"flex items-center gap-1.5 text-xs text-slate-500\"><Landmark size={13} /> 总利息</dt>\n          <dd className=\"mt-1.5 text-lg font-bold text-slate-900\">¥{formatMoney(plan.totalInterest)}</dd>\n        </div>\n        <div>\n          <dt className=\"flex items-center gap-1.5 text-xs text-slate-500\"><CalendarDays size={13} /> 还款总额</dt>\n          <dd className=\"mt-1.5 text-lg font-bold text-slate-900\">¥{formatMoney(plan.totalPayment)}</dd>\n        </div>\n      </dl>\n    </article>\n  );\n}\n",
+    "/src/components/InputPanel.tsx": "import { Calculator, RotateCcw } from 'lucide-react';\nimport type { FormEvent } from 'react';\n\nexport interface InputValues {\n  amountWan: string;\n  annualRate: string;\n  years: string;\n}\n\nexport type InputErrors = Partial<Record<keyof InputValues, string>>;\n\ninterface InputPanelProps {\n  values: InputValues;\n  errors: InputErrors;\n  onChange: (field: keyof InputValues, value: string) => void;\n  onCalculate: () => void;\n  onReset: () => void;\n}\n\nconst fields: Array<{\n  key: keyof InputValues;\n  label: string;\n  unit: string;\n  placeholder: string;\n  hint: string;\n  mode: 'decimal' | 'numeric';\n}> = [\n  { key: 'amountWan', label: '贷款金额', unit: '万元', placeholder: '100', hint: '请输入大于 0 的金额', mode: 'decimal' },\n  { key: 'annualRate', label: '年利率', unit: '%', placeholder: '3.6', hint: '支持 0 利率，按单利口径计息', mode: 'decimal' },\n  { key: 'years', label: '贷款期限', unit: '年', placeholder: '30', hint: '请输入 1～30 年的整数', mode: 'numeric' },\n];\n\nexport default function InputPanel({ values, errors, onChange, onCalculate, onReset }: InputPanelProps) {\n  const submit = (event: FormEvent) => {\n    event.preventDefault();\n    onCalculate();\n  };\n\n  return (\n    <section className=\"rounded-3xl border border-slate-200/80 bg-white p-5 shadow-[0_12px_40px_-24px_rgba(15,23,42,0.25)] sm:p-7\">\n      <div className=\"mb-6 flex items-start justify-between gap-4\">\n        <div>\n          <h2 className=\"text-lg font-bold tracking-tight text-slate-900\">贷款条件</h2>\n          <p className=\"mt-1 text-sm text-slate-500\">填写后点击计算，结果不会随输入自动变化</p>\n        </div>\n        <span className=\"hidden rounded-full bg-emerald-50 px-3 py-1 text-xs font-medium text-emerald-700 sm:inline-flex\">同一条件 · 双方案</span>\n      </div>\n      <form onSubmit={submit} noValidate>\n        <div className=\"grid gap-5 md:grid-cols-3\">\n          {fields.map((field) => (\n            <label key={field.key} className=\"block\">\n              <span className=\"mb-2 block text-sm font-semibold text-slate-700\">{field.label}</span>\n              <span className={`flex h-13 items-center rounded-xl border bg-slate-50/70 transition focus-within:border-emerald-500 focus-within:bg-white focus-within:ring-4 focus-within:ring-emerald-500/10 ${errors[field.key] ? 'border-red-400' : 'border-slate-200'}`}>\n                <input\n                  type=\"text\"\n                  inputMode={field.mode}\n                  value={values[field.key]}\n                  placeholder={field.placeholder}\n                  onChange={(event) => onChange(field.key, event.target.value)}\n                  aria-invalid={Boolean(errors[field.key])}\n                  className=\"min-w-0 flex-1 bg-transparent px-4 text-lg font-semibold text-slate-900 outline-none placeholder:text-slate-300\"\n                />\n                <span className=\"pr-4 text-sm font-medium text-slate-400\">{field.unit}</span>\n              </span>\n              <span className={`mt-2 block min-h-5 text-xs ${errors[field.key] ? 'font-medium text-red-500' : 'text-slate-400'}`}>\n                {errors[field.key] || field.hint}\n              </span>\n            </label>\n          ))}\n        </div>\n        <div className=\"mt-5 flex flex-col-reverse gap-3 border-t border-slate-100 pt-5 sm:flex-row sm:items-center\">\n          <button type=\"button\" onClick={onReset} className=\"inline-flex h-12 items-center justify-center gap-2 rounded-xl px-5 text-sm font-semibold text-slate-500 transition hover:bg-slate-100 hover:text-slate-800\">\n            <RotateCcw size={16} /> 重置\n          </button>\n          <button type=\"submit\" className=\"inline-flex h-12 flex-1 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-7 text-sm font-bold text-white shadow-lg shadow-emerald-600/20 transition hover:bg-emerald-700 active:scale-[0.99] sm:flex-none sm:px-10\">\n            <Calculator size={18} /> 开始计算\n          </button>\n          <p className=\"text-xs leading-5 text-slate-400 sm:ml-auto sm:text-right\">月利率 = 年利率 ÷ 12<br className=\"hidden sm:block\" /> 还款方式按月计算</p>\n        </div>\n      </form>\n    </section>\n  );\n}\n",
+    "/src/components/ScheduleTable.tsx": "import { useState } from 'react';\nimport { CalendarRange, ChevronDown } from 'lucide-react';\nimport type { MortgageResult, PlanType } from '../mortgage';\nimport { formatMoney } from '../mortgage';\n\nexport default function ScheduleTable({ result }: { result: MortgageResult }) {\n  const [activePlan, setActivePlan] = useState<PlanType>('annuity');\n  const [showAll, setShowAll] = useState(false);\n  const plan = result[activePlan];\n  const visibleRows = showAll ? plan.rows : plan.rows.slice(0, 12);\n\n  return (\n    <section className=\"overflow-hidden rounded-3xl border border-slate-200/80 bg-white shadow-[0_12px_40px_-28px_rgba(15,23,42,0.25)]\">\n      <div className=\"flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6\">\n        <div className=\"flex items-center gap-3\">\n          <span className=\"flex h-10 w-10 items-center justify-center rounded-xl bg-slate-100 text-slate-600\"><CalendarRange size={19} /></span>\n          <div>\n            <h2 className=\"font-bold text-slate-900\">逐月还款计划</h2>\n            <p className=\"mt-0.5 text-xs text-slate-500\">共 {result.months} 期，金额单位：元</p>\n          </div>\n        </div>\n        <div className=\"flex rounded-xl bg-slate-100 p-1\" role=\"tablist\" aria-label=\"还款方案\">\n          {(['annuity', 'linear'] as PlanType[]).map((type) => (\n            <button\n              key={type}\n              type=\"button\"\n              role=\"tab\"\n              aria-selected={activePlan === type}\n              onClick={() => { setActivePlan(type); setShowAll(false); }}\n              className={`flex-1 whitespace-nowrap rounded-lg px-4 py-2 text-sm font-semibold transition sm:flex-none ${activePlan === type ? 'bg-white text-emerald-700 shadow-sm' : 'text-slate-500 hover:text-slate-800'}`}\n            >\n              {type === 'annuity' ? '等额本息' : '等额本金'}\n            </button>\n          ))}\n        </div>\n      </div>\n      <div className={`overflow-auto ${showAll ? 'max-h-[520px]' : ''}`}>\n        <table className=\"w-full min-w-[680px] border-collapse text-right text-sm\">\n          <thead className=\"sticky top-0 z-10\">\n            <tr className=\"border-y border-slate-100 bg-slate-50 text-xs text-slate-500 shadow-[0_1px_0_#f1f5f9]\">\n              <th className=\"px-6 py-3.5 text-left font-medium\">期次</th>\n              <th className=\"px-5 py-3.5 font-medium\">月供（元）</th>\n              <th className=\"px-5 py-3.5 font-medium\">本金（元）</th>\n              <th className=\"px-5 py-3.5 font-medium\">利息（元）</th>\n              <th className=\"px-6 py-3.5 font-medium\">剩余本金（元）</th>\n            </tr>\n          </thead>\n          <tbody className=\"divide-y divide-slate-100\">\n            {visibleRows.map((row) => (\n              <tr key={row.period} className=\"tabular-nums transition hover:bg-emerald-50/35\">\n                <td className=\"px-6 py-3.5 text-left text-slate-500\">第 {row.period} 期</td>\n                <td className=\"px-5 py-3.5 font-semibold text-slate-900\">{formatMoney(row.payment)}</td>\n                <td className=\"px-5 py-3.5 text-slate-600\">{formatMoney(row.principal)}</td>\n                <td className=\"px-5 py-3.5 text-slate-600\">{formatMoney(row.interest)}</td>\n                <td className=\"px-6 py-3.5 text-slate-600\">{formatMoney(row.remaining)}</td>\n              </tr>\n            ))}\n          </tbody>\n        </table>\n      </div>\n      {plan.rows.length > 12 && (\n        <button type=\"button\" onClick={() => setShowAll((value) => !value)} className=\"flex w-full items-center justify-center gap-2 border-t border-slate-100 py-4 text-sm font-semibold text-slate-500 transition hover:bg-slate-50 hover:text-emerald-700\">\n          {showAll ? '收起还款计划' : `查看全部 ${plan.rows.length} 期`}\n          <ChevronDown size={16} className={`transition-transform ${showAll ? 'rotate-180' : ''}`} />\n        </button>\n      )}\n    </section>\n  );\n}\n"
+  },
+  "events": [
+    {
+      "type": "status",
+      "data": {
+        "status": "queued",
+        "repair_count": 0
+      }
+    },
+    {
+      "type": "status",
+      "data": {
+        "status": "working",
+        "repair_count": 0
+      }
+    },
+    {
+      "type": "step",
+      "data": {
+        "path": "/SPEC.md",
+        "agent": "emma",
+        "action": "start"
+      }
+    },
+    {
+      "type": "step",
+      "data": {
+        "path": "/SPEC.md",
+        "agent": "emma",
+        "action": "spec",
+        "content": "# 房贷计算器：双方案对比\n\n## 目标\n帮助用户基于同一贷款条件，直观对比等额本息与等额本金的月供变化和利息成本。\n\n## 功能清单\n- 输入贷款金额（万元）、年利率（%）、贷款期限（1～30年）。（假设）\n- 等额本息展示：每月月供、总利息、还款总额。\n- 等额本金展示：首月月供、末月月供、每月递减额、总利息、还款总额。\n- 展示两方案总利息与还款总额差额，并标明月供较低、总利息较低的方案。\n- 提供逐月还款计划，包含期次、月供、本金、利息、剩余本金，可切换查看两种方案。（假设）\n- 金额统一以元展示并保留两位小数；保存上次输入，刷新后自动恢复。（假设）\n\n## 主要交互\n填写条件后点击“开始计算”，同步更新对比结果与还款计划；修改输入后不自动计算。金额必须大于0，年利率不得小于0，期限须为整数；错误在对应输入框下方提示，且保留上次有效结果。点击“重置”恢复默认值并清空本地记录。\n\n## 界面风格\n单页卡片式布局，输入区在上、对比结果在下；重点数字醒目，差额用文字明确说明。还款计划采用可滚动表格，手机端可正常使用。\n\n## 验收点\n- 输入100万元、年利率3.6%、30年：等额本息月供约4546.45元；等额本金首月约5777.78元、每月递减约8.33元，总利息为541500元。\n- 年利率为0时，两方案每月本金相同，利息均为0，不出现无效数字。\n- 输入负数、空值、非整数期限或期限超过30年时，不能计算并显示明确提示。\n- 两方案各期本金合计均等于贷款金额，末期剩余本金为0。\n- 刷新页面后输入值保留；重置后恢复默认状态。\n\n## 不做什么\n不支持公积金与商贷组合、利率分段调整、提前还款、税费及购房资格评估；不导出文件、不分享结果、不联网、不收集个人身份信息。\n\n## 关键决定\n- 月利率按年利率÷12计算，期限按月还款：便于采用统一、可核对的计算口径。（假设）\n- 同时提供汇总与逐月计划：前者便于快速决策，后者能解释月供变化。\n- 仅保存输入、不保存计算结果：避免修改规则后展示过期结果，刷新后自动重算。"
+      }
+    },
+    {
+      "type": "step",
+      "data": {
+        "path": "/src/mortgage.ts",
+        "agent": "alex",
+        "action": "write"
+      }
+    },
+    {
+      "type": "step",
+      "data": {
+        "path": "/src/components/InputPanel.tsx",
+        "agent": "alex",
+        "action": "write"
+      }
+    },
+    {
+      "type": "step",
+      "data": {
+        "path": "/src/components/PlanCard.tsx",
+        "agent": "alex",
+        "action": "write"
+      }
+    },
+    {
+      "type": "step",
+      "data": {
+        "path": "/src/components/ScheduleTable.tsx",
+        "agent": "alex",
+        "action": "write"
+      }
+    },
+    {
+      "type": "step",
+      "data": {
+        "path": "/src/App.tsx",
+        "agent": "alex",
+        "action": "write"
+      }
+    },
+    {
+      "type": "step",
+      "data": {
+        "path": "/src/components/ScheduleTable.tsx",
+        "agent": "alex",
+        "action": "read"
+      }
+    },
+    {
+      "type": "step",
+      "data": {
+        "path": "/src/components/ScheduleTable.tsx",
+        "agent": "alex",
+        "action": "edit"
+      }
+    },
+    {
+      "type": "step",
+      "data": {
+        "path": "",
+        "agent": "alex",
+        "action": "build"
+      }
+    },
+    {
+      "type": "status",
+      "data": {
+        "status": "building",
+        "repair_count": 0
+      }
+    },
+    {
+      "type": "version",
+      "data": {
+        "id": "",
+        "number": 1,
+        "source": "generate",
+        "status": "pending"
+      }
+    },
+    {
+      "type": "status",
+      "data": {
+        "status": "verifying",
+        "repair_count": 0
+      }
+    },
+    {
+      "type": "version",
+      "data": {
+        "id": "",
+        "number": 1,
+        "source": "generate",
+        "status": "ok"
+      }
+    },
+    {
+      "type": "message",
+      "data": {
+        "role": "alex",
+        "content": "已完成房贷计算器，支持等额本息与等额本金对比、输入校验、逐月还款计划切换及本地输入恢复。已适配手机和电脑，并通过构建检查。"
+      }
+    },
+    {
+      "type": "done",
+      "data": {
+        "reason": null,
+        "status": "succeeded"
+      }
+    }
+  ]
+}

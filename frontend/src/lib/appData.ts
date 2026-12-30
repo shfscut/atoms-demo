@@ -15,3 +15,8 @@ export function saveAppData(projectId: string, data: Record<string, string>) {
     // Storage is full or blocked. The app keeps working, only its data is not saved.
   }
 }
+
+export function copyAppData(from: string, to: string) {
+  const data = localStorage.getItem(key(from))
+  if (data !== null) saveAppData(to, JSON.parse(data))
+}

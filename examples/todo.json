@@ -1,0 +1,168 @@
+{
+  "key": "todo",
+  "title": "待办清单",
+  "prompt": "做一个待办清单：可以设优先级和截止日期，过期的标红，可以筛选，刷新后数据还在。",
+  "reply": "已完成待办清单，支持新增、编辑、完成与删除确认，以及优先级、截止日期和多条件筛选。过期事项会自动标红，数据保存在浏览器本地，刷新或离线使用均不会丢失。",
+  "files": {
+    "/SPEC.md": "# 本地待办清单\n\n## 目标\n单页管理个人待办：记录优先级与截止日期，突出过期事项，快速筛选，刷新后数据不丢失。\n\n## 功能清单\n- 新增、编辑、删除待办；勾选完成/恢复未完成。标题必填。\n- 优先级分高/中/低，默认中；截止日期可留空（假设）。\n- 未完成且截止日期早于今天的事项标红；今天到期、已完成、无日期均不标红（假设）。\n- 筛选：状态（全部/未完成/已完成）与优先级（全部/高/中/低），可组合（假设）。\n- 数据保存在本浏览器，刷新、重开页面后仍在。\n\n## 主要交互\n顶部输入标题、选优先级和日期后添加；列表内可勾选、编辑、删除，删除需二次确认（假设）。筛选变更即时生效，无结果显示空态提示。刷新后筛选条件重置为“全部”（假设）。\n\n## 界面风格\n单栏列表，浅色简洁；优先级用小标签区分，红色仅用于过期提示；日期与状态清晰可见，适配手机和桌面。\n\n## 验收点\n1. 添加“高优先级、截止日期为昨天”的未完成事项，立即显示红色过期样式。\n2. 今天到期、无日期、昨天到期但已完成的事项均不标红。\n3. 选“未完成＋高优先级”，仅显示同时满足的事项；切回全部后完整恢复。\n4. 新增、编辑、勾选、删除后刷新，内容与状态与刷新前一致。\n5. 留空日期可保存；断网状态下以上功能均可用。\n\n## 不做什么\n不做账号、云同步、多设备共享、提醒通知、重复任务、子任务、附件、导入导出和协作。\n\n## 关键决定\n- 用浏览器本地存储：无后端且要求刷新保留；清除浏览器数据会丢失，属可接受限制。\n- 过期按自然日且仅看未完成：避免当天过早告警、完成后仍刷屏。\n- 优先级固定三级：够筛选和识别紧急度，输入成本最低。",
+    "/src/App.tsx": "import { useEffect, useMemo, useState } from 'react'\nimport { CheckCheck, ClipboardList, HardDrive, Inbox } from 'lucide-react'\nimport ConfirmDialog from './components/ConfirmDialog'\nimport TodoFilters from './components/TodoFilters'\nimport TodoForm from './components/TodoForm'\nimport TodoItem from './components/TodoItem'\nimport { formatHeaderDate } from './date'\nimport { loadTodos, saveTodos } from './storage'\nimport type { Priority, PriorityFilter, StatusFilter, Todo, TodoDraft } from './types'\n\nfunction createId() {\n  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') return crypto.randomUUID()\n  return `${Date.now()}-${Math.random().toString(36).slice(2)}`\n}\n\nexport default function App() {\n  const [todos, setTodos] = useState<Todo[]>(loadTodos)\n  const [status, setStatus] = useState<StatusFilter>('all')\n  const [priority, setPriority] = useState<PriorityFilter>('all')\n  const [editingId, setEditingId] = useState<string | null>(null)\n  const [deletingId, setDeletingId] = useState<string | null>(null)\n\n  useEffect(() => {\n    saveTodos(todos)\n  }, [todos])\n\n  const filteredTodos = useMemo(() => todos.filter((todo) => {\n    const matchesStatus = status === 'all' || (status === 'completed' ? todo.completed : !todo.completed)\n    const matchesPriority = priority === 'all' || todo.priority === priority\n    return matchesStatus && matchesPriority\n  }), [todos, status, priority])\n\n  const completedCount = todos.filter((todo) => todo.completed).length\n  const activeCount = todos.length - completedCount\n  const progress = todos.length ? Math.round((completedCount / todos.length) * 100) : 0\n  const deletingTodo = todos.find((todo) => todo.id === deletingId)\n\n  function addTodo(draft: TodoDraft) {\n    setTodos((current) => [{ ...draft, id: createId(), completed: false, createdAt: Date.now() }, ...current])\n  }\n\n  function updateTodo(id: string, draft: TodoDraft) {\n    setTodos((current) => current.map((todo) => todo.id === id ? { ...todo, ...draft } : todo))\n    setEditingId(null)\n  }\n\n  function deleteTodo() {\n    if (!deletingId) return\n    setTodos((current) => current.filter((todo) => todo.id !== deletingId))\n    setDeletingId(null)\n    setEditingId(null)\n  }\n\n  return (\n    <div className=\"min-h-screen bg-[#f8fafc] text-slate-900\">\n      <div className=\"mx-auto w-full max-w-2xl px-4 pb-12 pt-8 sm:px-6 sm:pt-12\">\n        <header>\n          <div className=\"flex items-center justify-between gap-4\">\n            <div className=\"flex items-center gap-3\">\n              <div className=\"flex h-11 w-11 items-center justify-center rounded-2xl bg-indigo-600 text-white shadow-lg shadow-indigo-200\"><ClipboardList size={23} /></div>\n              <div>\n                <h1 className=\"text-2xl font-bold tracking-tight text-slate-900\">待办清单</h1>\n                <p className=\"mt-0.5 text-xs text-slate-400\">{formatHeaderDate()}</p>\n              </div>\n            </div>\n            <div className=\"inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-400\" title=\"数据仅保存在当前浏览器\">\n              <HardDrive size={14} />本地保存\n            </div>\n          </div>\n\n          <div className=\"mt-7 rounded-2xl bg-gradient-to-br from-indigo-600 to-violet-600 p-5 text-white shadow-lg shadow-indigo-100 sm:p-6\">\n            <div className=\"flex items-end justify-between\">\n              <div>\n                <p className=\"text-sm text-indigo-100\">今天，专注重要的事</p>\n                <p className=\"mt-2 text-2xl font-bold\">{activeCount}<span className=\"ml-1.5 text-sm font-normal text-indigo-100\">项待完成</span></p>\n              </div>\n              <div className=\"text-right\">\n                <div className=\"flex items-center justify-end gap-1.5 text-sm text-indigo-100\"><CheckCheck size={17} />已完成 {completedCount}</div>\n                <p className=\"mt-1 text-xs text-indigo-200\">总进度 {progress}%</p>\n              </div>\n            </div>\n            <div className=\"mt-4 h-1.5 overflow-hidden rounded-full bg-white/20\">\n              <div className=\"h-full rounded-full bg-white transition-all duration-500\" style={{ width: `${progress}%` }} />\n            </div>\n          </div>\n        </header>\n\n        <main className=\"mt-6\">\n          <TodoForm onAdd={addTodo} />\n          <TodoFilters status={status} priority={priority} resultCount={filteredTodos.length} onStatusChange={setStatus} onPriorityChange={setPriority} />\n\n          {filteredTodos.length > 0 ? (\n            <ul className=\"space-y-3\">\n              {filteredTodos.map((todo) => (\n                <TodoItem\n                  key={todo.id}\n                  todo={todo}\n                  editing={editingId === todo.id}\n                  onToggle={() => setTodos((current) => current.map((item) => item.id === todo.id ? { ...item, completed: !item.completed } : item))}\n                  onEditStart={() => setEditingId(todo.id)}\n                  onEditCancel={() => setEditingId(null)}\n                  onSave={(draft) => updateTodo(todo.id, draft)}\n                  onDelete={() => setDeletingId(todo.id)}\n                />\n              ))}\n            </ul>\n          ) : (\n            <div className=\"flex flex-col items-center rounded-2xl border border-dashed border-slate-200 bg-white/60 px-6 py-14 text-center\">\n              <div className=\"flex h-14 w-14 items-center justify-center rounded-2xl bg-slate-100 text-slate-400\"><Inbox size={26} /></div>\n              <h2 className=\"mt-4 font-semibold text-slate-700\">{todos.length === 0 ? '清单还是空的' : '没有符合条件的待办'}</h2>\n              <p className=\"mt-1.5 text-sm text-slate-400\">{todos.length === 0 ? '在上方添加第一件事，开始井井有条的一天。' : '试试调整状态或优先级筛选。'}</p>\n              {todos.length > 0 && <button type=\"button\" onClick={() => { setStatus('all'); setPriority('all') }} className=\"mt-4 text-sm font-medium text-indigo-600 hover:text-indigo-800\">清除筛选</button>}\n            </div>\n          )}\n        </main>\n\n        <footer className=\"mt-8 text-center text-xs leading-5 text-slate-400\">数据仅保存在当前浏览器中，离线也能继续使用</footer>\n      </div>\n\n      {deletingTodo && <ConfirmDialog title={deletingTodo.title} onCancel={() => setDeletingId(null)} onConfirm={deleteTodo} />}\n    </div>\n  )\n}\n",
+    "/src/date.ts": "export function toDateInputValue(date: Date) {\n  const year = date.getFullYear()\n  const month = String(date.getMonth() + 1).padStart(2, '0')\n  const day = String(date.getDate()).padStart(2, '0')\n  return `${year}-${month}-${day}`\n}\n\nexport function todayValue() {\n  return toDateInputValue(new Date())\n}\n\nexport function shiftDate(dateValue: string, days: number) {\n  const [year, month, day] = dateValue.split('-').map(Number)\n  return toDateInputValue(new Date(year, month - 1, day + days))\n}\n\nexport function isOverdue(dueDate: string, completed: boolean) {\n  return Boolean(dueDate) && !completed && dueDate < todayValue()\n}\n\nexport function formatDueDate(dueDate: string) {\n  if (!dueDate) return '无截止日期'\n  if (dueDate === todayValue()) return '今天到期'\n  if (dueDate === shiftDate(todayValue(), 1)) return '明天到期'\n  if (dueDate === shiftDate(todayValue(), -1)) return '昨天到期'\n\n  const [year, month, day] = dueDate.split('-').map(Number)\n  const date = new Date(year, month - 1, day)\n  return `${month}月${day}日 · ${new Intl.DateTimeFormat('zh-CN', { weekday: 'short' }).format(date)}`\n}\n\nexport function formatHeaderDate() {\n  return new Intl.DateTimeFormat('zh-CN', {\n    month: 'long',\n    day: 'numeric',\n    weekday: 'long',\n  }).format(new Date())\n}\n",
+    "/src/types.ts": "export type Priority = 'high' | 'medium' | 'low'\nexport type StatusFilter = 'all' | 'active' | 'completed'\nexport type PriorityFilter = 'all' | Priority\n\nexport interface Todo {\n  id: string\n  title: string\n  priority: Priority\n  dueDate: string\n  completed: boolean\n  createdAt: number\n}\n\nexport interface TodoDraft {\n  title: string\n  priority: Priority\n  dueDate: string\n}\n\nexport const PRIORITY_LABELS: Record<Priority, string> = {\n  high: '高',\n  medium: '中',\n  low: '低',\n}\n",
+    "/src/storage.ts": "import type { Priority, Todo } from './types'\n\nconst STORAGE_KEY = 'local-todo-list-v1'\nconst priorities: Priority[] = ['high', 'medium', 'low']\n\nfunction isValidDate(value: unknown): value is string {\n  return typeof value === 'string' && /^\\d{4}-\\d{2}-\\d{2}$/.test(value)\n}\n\nexport function loadTodos(): Todo[] {\n  try {\n    const raw = localStorage.getItem(STORAGE_KEY)\n    if (!raw) return []\n    const parsed: unknown = JSON.parse(raw)\n    if (!Array.isArray(parsed)) return []\n\n    return parsed.flatMap((item): Todo[] => {\n      if (!item || typeof item !== 'object') return []\n      const value = item as Record<string, unknown>\n      if (typeof value.id !== 'string' || typeof value.title !== 'string') return []\n      return [{\n        id: value.id,\n        title: value.title,\n        priority: priorities.includes(value.priority as Priority) ? value.priority as Priority : 'medium',\n        dueDate: isValidDate(value.dueDate) ? value.dueDate : '',\n        completed: value.completed === true,\n        createdAt: typeof value.createdAt === 'number' && Number.isFinite(value.createdAt)\n          ? value.createdAt\n          : 0,\n      }]\n    })\n  } catch {\n    return []\n  }\n}\n\nexport function saveTodos(todos: Todo[]) {\n  try {\n    localStorage.setItem(STORAGE_KEY, JSON.stringify(todos))\n  } catch {\n    // 浏览器禁用存储时，当前页面仍可正常使用。\n  }\n}\n",
+    "/src/components/TodoForm.tsx": "import { useState, type FormEvent } from 'react'\nimport { CalendarDays, Plus } from 'lucide-react'\nimport type { Priority, TodoDraft } from '../types'\n\ninterface TodoFormProps {\n  onAdd: (draft: TodoDraft) => void\n}\n\nexport default function TodoForm({ onAdd }: TodoFormProps) {\n  const [title, setTitle] = useState('')\n  const [priority, setPriority] = useState<Priority>('medium')\n  const [dueDate, setDueDate] = useState('')\n  const [showError, setShowError] = useState(false)\n\n  function handleSubmit(event: FormEvent) {\n    event.preventDefault()\n    if (!title.trim()) {\n      setShowError(true)\n      return\n    }\n    onAdd({ title: title.trim(), priority, dueDate })\n    setTitle('')\n    setPriority('medium')\n    setDueDate('')\n    setShowError(false)\n  }\n\n  return (\n    <form onSubmit={handleSubmit} className=\"rounded-2xl border border-slate-200/80 bg-white p-4 shadow-[0_8px_30px_rgba(15,23,42,0.04)] sm:p-5\">\n      <label htmlFor=\"new-todo\" className=\"mb-2 block text-sm font-semibold text-slate-700\">新建待办</label>\n      <div className=\"flex gap-2\">\n        <input\n          id=\"new-todo\"\n          value={title}\n          onChange={(event) => { setTitle(event.target.value); setShowError(false) }}\n          placeholder=\"准备做什么？\"\n          maxLength={200}\n          aria-invalid={showError}\n          aria-describedby={showError ? 'title-error' : undefined}\n          className=\"min-w-0 flex-1 rounded-xl border border-slate-200 bg-slate-50/70 px-4 py-3 text-[15px] text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-indigo-400 focus:bg-white focus:ring-4 focus:ring-indigo-100\"\n        />\n        <button type=\"submit\" className=\"inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl bg-indigo-600 px-4 font-medium text-white shadow-sm transition hover:bg-indigo-700 focus:outline-none focus:ring-4 focus:ring-indigo-200 active:scale-[0.98] sm:px-5\">\n          <Plus size={19} strokeWidth={2.5} />\n          <span className=\"hidden sm:inline\">添加</span>\n        </button>\n      </div>\n      {showError && <p id=\"title-error\" className=\"mt-2 text-sm text-slate-500\">请先填写待办标题</p>}\n      <div className=\"mt-3 grid grid-cols-2 gap-3\">\n        <label className=\"flex min-w-0 items-center gap-2 rounded-xl border border-slate-200 px-3 py-2.5 focus-within:border-indigo-400 focus-within:ring-4 focus-within:ring-indigo-100\">\n          <span className=\"shrink-0 text-xs text-slate-500\">优先级</span>\n          <select value={priority} onChange={(event) => setPriority(event.target.value as Priority)} className=\"min-w-0 flex-1 cursor-pointer bg-transparent text-right text-sm font-medium text-slate-700 outline-none\">\n            <option value=\"high\">高</option>\n            <option value=\"medium\">中</option>\n            <option value=\"low\">低</option>\n          </select>\n        </label>\n        <label className=\"flex min-w-0 items-center gap-2 rounded-xl border border-slate-200 px-3 py-2.5 focus-within:border-indigo-400 focus-within:ring-4 focus-within:ring-indigo-100\">\n          <CalendarDays size={16} className=\"shrink-0 text-slate-400\" />\n          <input type=\"date\" value={dueDate} onChange={(event) => setDueDate(event.target.value)} aria-label=\"截止日期，可留空\" className=\"min-w-0 flex-1 bg-transparent text-sm text-slate-600 outline-none\" />\n        </label>\n      </div>\n    </form>\n  )\n}\n",
+    "/src/components/TodoItem.tsx": "import { useState, type FormEvent } from 'react'\nimport { CalendarDays, Check, Pencil, RotateCcw, Trash2, X } from 'lucide-react'\nimport { formatDueDate, isOverdue } from '../date'\nimport { PRIORITY_LABELS, type Priority, type Todo, type TodoDraft } from '../types'\n\ninterface TodoItemProps {\n  todo: Todo\n  editing: boolean\n  onToggle: () => void\n  onEditStart: () => void\n  onEditCancel: () => void\n  onSave: (draft: TodoDraft) => void\n  onDelete: () => void\n}\n\nconst priorityStyles: Record<Priority, string> = {\n  high: 'bg-amber-50 text-amber-700 ring-amber-200/70',\n  medium: 'bg-blue-50 text-blue-700 ring-blue-200/70',\n  low: 'bg-slate-100 text-slate-600 ring-slate-200',\n}\n\nexport default function TodoItem({ todo, editing, onToggle, onEditStart, onEditCancel, onSave, onDelete }: TodoItemProps) {\n  const [title, setTitle] = useState(todo.title)\n  const [priority, setPriority] = useState<Priority>(todo.priority)\n  const [dueDate, setDueDate] = useState(todo.dueDate)\n  const overdue = isOverdue(todo.dueDate, todo.completed)\n\n  function startEdit() {\n    setTitle(todo.title)\n    setPriority(todo.priority)\n    setDueDate(todo.dueDate)\n    onEditStart()\n  }\n\n  function save(event: FormEvent) {\n    event.preventDefault()\n    if (!title.trim()) return\n    onSave({ title: title.trim(), priority, dueDate })\n  }\n\n  if (editing) {\n    return (\n      <li className=\"rounded-2xl border border-indigo-200 bg-white p-4 shadow-sm ring-4 ring-indigo-50 sm:p-5\">\n        <form onSubmit={save}>\n          <label htmlFor={`edit-${todo.id}`} className=\"mb-2 block text-sm font-semibold text-slate-700\">编辑待办</label>\n          <input\n            id={`edit-${todo.id}`}\n            autoFocus\n            required\n            maxLength={200}\n            value={title}\n            onChange={(event) => setTitle(event.target.value)}\n            className=\"w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-[15px] outline-none focus:border-indigo-400 focus:bg-white focus:ring-4 focus:ring-indigo-100\"\n          />\n          <div className=\"mt-3 grid grid-cols-2 gap-3\">\n            <label className=\"flex items-center gap-2 rounded-xl border border-slate-200 px-3 py-2.5 text-sm text-slate-500\">\n              优先级\n              <select value={priority} onChange={(event) => setPriority(event.target.value as Priority)} className=\"min-w-0 flex-1 bg-transparent text-right font-medium text-slate-700 outline-none\">\n                <option value=\"high\">高</option>\n                <option value=\"medium\">中</option>\n                <option value=\"low\">低</option>\n              </select>\n            </label>\n            <input type=\"date\" aria-label=\"编辑截止日期，可留空\" value={dueDate} onChange={(event) => setDueDate(event.target.value)} className=\"min-w-0 rounded-xl border border-slate-200 px-3 py-2.5 text-sm text-slate-600 outline-none focus:border-indigo-400 focus:ring-4 focus:ring-indigo-100\" />\n          </div>\n          <div className=\"mt-4 flex justify-end gap-2\">\n            <button type=\"button\" onClick={onEditCancel} className=\"inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium text-slate-500 transition hover:bg-slate-100 hover:text-slate-800\"><X size={16} />取消</button>\n            <button type=\"submit\" disabled={!title.trim()} className=\"inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-40\"><Check size={16} />保存</button>\n          </div>\n        </form>\n      </li>\n    )\n  }\n\n  return (\n    <li className={`group rounded-2xl border p-4 transition sm:p-5 ${overdue ? 'border-red-200 bg-red-50/70' : 'border-slate-200/80 bg-white hover:border-slate-300 hover:shadow-[0_5px_20px_rgba(15,23,42,0.04)]'}`}>\n      <div className=\"flex items-start gap-3\">\n        <button\n          type=\"button\"\n          role=\"checkbox\"\n          aria-checked={todo.completed}\n          aria-label={todo.completed ? `恢复“${todo.title}”为未完成` : `完成“${todo.title}”`}\n          onClick={onToggle}\n          className={`mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2 transition focus:outline-none focus:ring-4 focus:ring-indigo-100 ${todo.completed ? 'border-indigo-600 bg-indigo-600 text-white' : 'border-slate-300 text-transparent hover:border-indigo-500 hover:text-indigo-200'}`}\n        >\n          {todo.completed ? <Check size={15} strokeWidth={3} /> : <span className=\"h-2 w-2 rounded-full bg-current\" />}\n          <span className=\"sr-only\">{todo.completed ? <RotateCcw /> : null}</span>\n        </button>\n        <div className=\"min-w-0 flex-1\">\n          <h3 className={`break-words text-[15px] font-medium leading-6 ${todo.completed ? 'text-slate-400 line-through decoration-slate-300' : 'text-slate-800'}`}>{todo.title}</h3>\n          <div className=\"mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-2 text-xs\">\n            <span className={`inline-flex items-center rounded-md px-2 py-1 font-medium ring-1 ring-inset ${todo.completed ? 'bg-slate-50 text-slate-400 ring-slate-200' : priorityStyles[todo.priority]}`}>{PRIORITY_LABELS[todo.priority]}优先级</span>\n            <span className={`inline-flex items-center gap-1.5 ${overdue ? 'font-semibold text-red-600' : 'text-slate-400'}`}>\n              <CalendarDays size={14} />\n              {formatDueDate(todo.dueDate)}\n            </span>\n            {overdue && <span className=\"rounded-md bg-red-100 px-2 py-1 font-semibold text-red-700\">已过期</span>}\n            {todo.completed && <span className=\"text-slate-400\">已完成</span>}\n          </div>\n        </div>\n        <div className=\"flex shrink-0 items-center gap-0.5\">\n          <button type=\"button\" onClick={startEdit} aria-label={`编辑“${todo.title}”`} className=\"rounded-lg p-2 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-200\"><Pencil size={17} /></button>\n          <button type=\"button\" onClick={onDelete} aria-label={`删除“${todo.title}”`} className=\"rounded-lg p-2 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-200\"><Trash2 size={17} /></button>\n        </div>\n      </div>\n    </li>\n  )\n}\n",
+    "/src/components/TodoFilters.tsx": "import { SlidersHorizontal } from 'lucide-react'\nimport type { PriorityFilter, StatusFilter } from '../types'\n\ninterface TodoFiltersProps {\n  status: StatusFilter\n  priority: PriorityFilter\n  resultCount: number\n  onStatusChange: (status: StatusFilter) => void\n  onPriorityChange: (priority: PriorityFilter) => void\n}\n\nconst statusOptions: { value: StatusFilter; label: string }[] = [\n  { value: 'all', label: '全部' },\n  { value: 'active', label: '未完成' },\n  { value: 'completed', label: '已完成' },\n]\n\nexport default function TodoFilters({ status, priority, resultCount, onStatusChange, onPriorityChange }: TodoFiltersProps) {\n  return (\n    <section aria-label=\"待办筛选\" className=\"mt-7\">\n      <div className=\"mb-3 flex flex-wrap items-center justify-between gap-3\">\n        <div className=\"flex items-center gap-1 rounded-xl bg-slate-200/60 p-1\">\n          {statusOptions.map((option) => (\n            <button\n              key={option.value}\n              type=\"button\"\n              onClick={() => onStatusChange(option.value)}\n              aria-pressed={status === option.value}\n              className={`rounded-lg px-3 py-2 text-sm font-medium transition sm:px-4 ${status === option.value ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-800'}`}\n            >\n              {option.label}\n            </button>\n          ))}\n        </div>\n        <label className=\"flex items-center gap-2 text-sm text-slate-500\">\n          <SlidersHorizontal size={16} />\n          <select value={priority} onChange={(event) => onPriorityChange(event.target.value as PriorityFilter)} aria-label=\"按优先级筛选\" className=\"cursor-pointer rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-600 outline-none transition focus:border-indigo-400 focus:ring-4 focus:ring-indigo-100\">\n            <option value=\"all\">全部优先级</option>\n            <option value=\"high\">高优先级</option>\n            <option value=\"medium\">中优先级</option>\n            <option value=\"low\">低优先级</option>\n          </select>\n        </label>\n      </div>\n      <p className=\"mb-3 text-xs text-slate-400\" aria-live=\"polite\">共 {resultCount} 项</p>\n    </section>\n  )\n}\n",
+    "/src/components/ConfirmDialog.tsx": "import { useEffect, useRef } from 'react'\nimport { Trash2, X } from 'lucide-react'\n\ninterface ConfirmDialogProps {\n  title: string\n  onCancel: () => void\n  onConfirm: () => void\n}\n\nexport default function ConfirmDialog({ title, onCancel, onConfirm }: ConfirmDialogProps) {\n  const cancelRef = useRef<HTMLButtonElement>(null)\n\n  useEffect(() => {\n    cancelRef.current?.focus()\n    function onKeyDown(event: KeyboardEvent) {\n      if (event.key === 'Escape') onCancel()\n    }\n    window.addEventListener('keydown', onKeyDown)\n    return () => window.removeEventListener('keydown', onKeyDown)\n  }, [onCancel])\n\n  return (\n    <div className=\"fixed inset-0 z-50 flex items-center justify-center bg-slate-900/30 p-5 backdrop-blur-sm\" onMouseDown={(event) => { if (event.target === event.currentTarget) onCancel() }}>\n      <div role=\"dialog\" aria-modal=\"true\" aria-labelledby=\"delete-title\" className=\"w-full max-w-sm rounded-2xl bg-white p-6 shadow-2xl\">\n        <div className=\"flex items-start justify-between\">\n          <div className=\"flex h-11 w-11 items-center justify-center rounded-xl bg-slate-100 text-slate-600\"><Trash2 size={21} /></div>\n          <button type=\"button\" onClick={onCancel} aria-label=\"关闭\" className=\"rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700\"><X size={20} /></button>\n        </div>\n        <h2 id=\"delete-title\" className=\"mt-4 text-lg font-bold text-slate-900\">删除这条待办？</h2>\n        <p className=\"mt-2 break-words text-sm leading-6 text-slate-500\">“{title}”将被永久删除，此操作无法撤销。</p>\n        <div className=\"mt-6 flex gap-3\">\n          <button ref={cancelRef} type=\"button\" onClick={onCancel} className=\"flex-1 rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-medium text-slate-700 transition hover:bg-slate-50 focus:outline-none focus:ring-4 focus:ring-slate-100\">取消</button>\n          <button type=\"button\" onClick={onConfirm} className=\"flex-1 rounded-xl bg-slate-800 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-slate-900 focus:outline-none focus:ring-4 focus:ring-slate-200\">确认删除</button>\n        </div>\n      </div>\n    </div>\n  )\n}\n"
+  },
+  "events": [
+    {
+      "type": "status",
+      "data": {
+        "status": "queued",
+        "repair_count": 0
+      }
+    },
+    {
+      "type": "status",
+      "data": {
+        "status": "working",
+        "repair_count": 0
+      }
+    },
+    {
+      "type": "step",
+      "data": {
+        "path": "/SPEC.md",
+        "agent": "emma",
+        "action": "start"
+      }
+    },
+    {
+      "type": "step",
+      "data": {
+        "path": "/SPEC.md",
+        "agent": "emma",
+        "action": "spec",
+        "content": "# 本地待办清单\n\n## 目标\n单页管理个人待办：记录优先级与截止日期，突出过期事项，快速筛选，刷新后数据不丢失。\n\n## 功能清单\n- 新增、编辑、删除待办；勾选完成/恢复未完成。标题必填。\n- 优先级分高/中/低，默认中；截止日期可留空（假设）。\n- 未完成且截止日期早于今天的事项标红；今天到期、已完成、无日期均不标红（假设）。\n- 筛选：状态（全部/未完成/已完成）与优先级（全部/高/中/低），可组合（假设）。\n- 数据保存在本浏览器，刷新、重开页面后仍在。\n\n## 主要交互\n顶部输入标题、选优先级和日期后添加；列表内可勾选、编辑、删除，删除需二次确认（假设）。筛选变更即时生效，无结果显示空态提示。刷新后筛选条件重置为“全部”（假设）。\n\n## 界面风格\n单栏列表，浅色简洁；优先级用小标签区分，红色仅用于过期提示；日期与状态清晰可见，适配手机和桌面。\n\n## 验收点\n1. 添加“高优先级、截止日期为昨天”的未完成事项，立即显示红色过期样式。\n2. 今天到期、无日期、昨天到期但已完成的事项均不标红。\n3. 选“未完成＋高优先级”，仅显示同时满足的事项；切回全部后完整恢复。\n4. 新增、编辑、勾选、删除后刷新，内容与状态与刷新前一致。\n5. 留空日期可保存；断网状态下以上功能均可用。\n\n## 不做什么\n不做账号、云同步、多设备共享、提醒通知、重复任务、子任务、附件、导入导出和协作。\n\n## 关键决定\n- 用浏览器本地存储：无后端且要求刷新保留；清除浏览器数据会丢失，属可接受限制。\n- 过期按自然日且仅看未完成：避免当天过早告警、完成后仍刷屏。\n- 优先级固定三级：够筛选和识别紧急度，输入成本最低。"
+      }
+    },
+    {
+      "type": "step",
+      "data": {
+        "path": "/src/types.ts",
+        "agent": "alex",
+        "action": "write"
+      }
+    },
+    {
+      "type": "step",
+      "data": {
+        "path": "/src/storage.ts",
+        "agent": "alex",
+        "action": "write"
+      }
+    },
+    {
+      "type": "step",
+      "data": {
+        "path": "/src/date.ts",
+        "agent": "alex",
+        "action": "write"
+      }
+    },
+    {
+      "type": "step",
+      "data": {
+        "path": "/src/components/TodoForm.tsx",
+        "agent": "alex",
+        "action": "write"
+      }
+    },
+    {
+      "type": "step",
+      "data": {
+        "path": "/src/components/TodoFilters.tsx",
+        "agent": "alex",
+        "action": "write"
+      }
+    },
+    {
+      "type": "step",
+      "data": {
+        "path": "/src/components/ConfirmDialog.tsx",
+        "agent": "alex",
+        "action": "write"
+      }
+    },
+    {
+      "type": "step",
+      "data": {
+        "path": "/src/components/TodoItem.tsx",
+        "agent": "alex",
+        "action": "write"
+      }
+    },
+    {
+      "type": "step",
+      "data": {
+        "path": "/src/App.tsx",
+        "agent": "alex",
+        "action": "write"
+      }
+    },
+    {
+      "type": "step",
+      "data": {
+        "path": "",
+        "agent": "alex",
+        "action": "build"
+      }
+    },
+    {
+      "type": "status",
+      "data": {
+        "status": "building",
+        "repair_count": 0
+      }
+    },
+    {
+      "type": "version",
+      "data": {
+        "id": "",
+        "number": 1,
+        "source": "generate",
+        "status": "pending"
+      }
+    },
+    {
+      "type": "status",
+      "data": {
+        "status": "verifying",
+        "repair_count": 0
+      }
+    },
+    {
+      "type": "version",
+      "data": {
+        "id": "",
+        "number": 1,
+        "source": "generate",
+        "status": "ok"
+      }
+    },
+    {
+      "type": "message",
+      "data": {
+        "role": "alex",
+        "content": "已完成待办清单，支持新增、编辑、完成与删除确认，以及优先级、截止日期和多条件筛选。过期事项会自动标红，数据保存在浏览器本地，刷新或离线使用均不会丢失。"
+      }
+    },
+    {
+      "type": "done",
+      "data": {
+        "reason": null,
+        "status": "succeeded"
+      }
+    }
+  ]
+}
