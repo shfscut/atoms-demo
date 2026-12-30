@@ -1,10 +1,12 @@
+import json
 import logging
+import re
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Annotated, Literal
 
 from deepagents import GeneralPurposeSubagentProfile, HarnessProfile, create_deep_agent, register_harness_profile
-from langchain_core.messages import AIMessage
+from langchain_core.messages import AIMessage, AIMessageChunk
 from langchain_core.tools import tool
 from langgraph.errors import GraphRecursionError
 from langgraph.prebuilt import InjectedState
@@ -106,15 +108,51 @@ def _prompt(task: AlexTask) -> str:
     return "\n\n".join(parts)
 
 
+class _StepReporter:
+    """Reports each tool call once, as soon as its file path has streamed in.
+
+    Writing one file can take a minute, so waiting for the complete call would leave the user watching nothing.
+    """
+
+    FILE_PATH = re.compile(r'"file_path"\s*:\s*("(?:[^"\\]|\\.)*")')
+
+    def __init__(self, on_step: OnStep):
+        self._on_step = on_step
+        self._reported: set[str] = set()
+        self._partial: dict[tuple[str | None, int | None], dict] = {}
+
+    async def chunk(self, message: AIMessageChunk) -> None:
+        for part in message.tool_call_chunks:
+            call = self._partial.setdefault((message.id, part["index"]), {"id": None, "name": "", "args": ""})
+            call["id"] = call["id"] or part["id"]
+            call["name"] += part["name"] or ""
+            call["args"] += part["args"] or ""
+            if call["id"] in self._reported or len(call["args"]) > 2000:
+                continue
+            if found := self.FILE_PATH.search(call["args"]):
+                await self.call(call["id"], call["name"], json.loads(found[1]))
+
+    async def call(self, call_id: str, name: str, path: str) -> None:
+        if call_id in self._reported or not (action := ACTIONS.get(name)):
+            return
+        self._reported.add(call_id)
+        await self._on_step(action, path)
+
+
 async def _run_with(llm, task: AlexTask, on_step: OnStep, on_usage: OnUsage) -> AlexResult:
     agent = create_deep_agent(model=llm, tools=[check_build], system_prompt=SYSTEM)
     state = {
         "messages": [{"role": "user", "content": _prompt(task)}],
         "files": {path: {"content": content, "encoding": "utf-8"} for path, content in task.files.items()},
     }
-    seen, total = 1, Usage()
+    seen, total, steps = 1, Usage(), _StepReporter(on_step)
     try:
-        async for state in agent.astream(state, {"recursion_limit": 120}, stream_mode="values"):
+        async for mode, value in agent.astream(state, {"recursion_limit": 120}, stream_mode=["values", "messages"]):
+            if mode == "messages":
+                if isinstance(value[0], AIMessageChunk):
+                    await steps.chunk(value[0])
+                continue
+            state = value
             messages = state["messages"]
             for message in messages[seen:]:
                 if not isinstance(message, AIMessage):
@@ -124,8 +162,7 @@ async def _run_with(llm, task: AlexTask, on_step: OnStep, on_usage: OnUsage) -> 
                     total += usage
                     on_usage(llm.model_name, usage)
                 for call in message.tool_calls:
-                    if action := ACTIONS.get(call["name"]):
-                        await on_step(action, call["args"].get("file_path", ""))
+                    await steps.call(call["id"], call["name"], call["args"].get("file_path", ""))
             seen = max(seen, len(messages))
     except GraphRecursionError:
         # Keep what was written; the enforced build afterwards decides whether it is usable.
