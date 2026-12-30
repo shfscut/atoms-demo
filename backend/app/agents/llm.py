@@ -1,3 +1,5 @@
+import logging
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Literal
 
@@ -6,6 +8,8 @@ from langchain_core.messages import AIMessage
 from langchain_deepseek import ChatDeepSeek
 
 from app.config import get_settings
+
+log = logging.getLogger(__name__)
 
 
 class ModelUnavailable(Exception):
@@ -27,6 +31,9 @@ class Usage:
         if not u:
             return cls()
         return cls(u["input_tokens"], u["output_tokens"], (u.get("input_token_details") or {}).get("cache_read") or 0)
+
+
+OnUsage = Callable[[str, Usage], None]  # model name, tokens
 
 
 class ReasoningChat(ChatDeepSeek):
@@ -69,3 +76,18 @@ def is_outage(error: Exception) -> bool:
     if isinstance(error, openai.APIStatusError):
         return error.status_code in (401, 402, 403, 408, 429) or error.status_code >= 500
     return isinstance(error, openai.APIConnectionError)
+
+
+async def with_fallback[T](attempt: Callable[[ReasoningChat], Awaitable[T]]) -> T:
+    """Runs the attempt with the main model, and again from the start with the fallback if the main one is down."""
+    for which in ("main", "fallback"):
+        llm = make_llm(which)
+        if llm is None:
+            continue
+        try:
+            return await attempt(llm)
+        except Exception as error:
+            if not is_outage(error):
+                raise
+            log.warning("%s model unavailable: %s", which, type(error).__name__)
+    raise ModelUnavailable

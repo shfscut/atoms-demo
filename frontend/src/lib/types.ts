@@ -13,7 +13,7 @@ export interface Report { result: 'ok' | 'error' | 'no_signal'; error?: ErrorInf
 
 export type RunEvent = { seq: number } & (
   | { type: 'status'; data: { status: RunStatus; repair_count: number } }
-  | { type: 'step'; data: { agent: 'alex' | 'emma'; action: string; path: string } }
+  | { type: 'step'; data: { agent: 'alex' | 'emma'; action: string; path: string; content?: string } }
   | { type: 'message'; data: { role: string; content: string } }
   | { type: 'version'; data: { id: string; number: number; source: VersionSource; status: VersionStatus } }
   | { type: 'error'; data: { kind: ErrorInfo['kind']; name: string; message: string } }

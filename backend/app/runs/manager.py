@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import events
 from app.agents.alex import HISTORY_LIMIT, AlexResult, AlexTask
+from app.agents.emma import EmmaResult
 from app.agents.llm import ModelUnavailable, Usage
 from app.builder import BuildResult, Files
 from app.db import session_factory
@@ -111,7 +112,7 @@ class RunManager:
         run_alex: Callable[..., Awaitable[AlexResult]],
         build: Callable[[Files], Awaitable[BuildResult]],
         break_app: Callable[[Files, str], Awaitable[Files | None]] | None = None,
-        run_emma=None,
+        run_emma: Callable[..., Awaitable[EmmaResult]] | None = None,
         verify_timeout: float = 60,
         work_timeout: float = 600,
         concurrency: int = 3,
@@ -401,6 +402,8 @@ class RunManager:
                 async with asyncio.timeout(job.work_left):
                     if write:
                         await self._set_status(job, RunStatus.working)
+                        if self._run_emma and not job.error:
+                            await self._write_spec(job)
                         before = job.files
                         await self._write_code(job)
                         if job.source != VersionSource.generate and not has_changes(before, job.files):
@@ -411,6 +414,24 @@ class RunManager:
                 raise _Failed("开发超时") from error
             finally:
                 job.work_left -= time.monotonic() - started
+
+    async def _write_spec(self, job: _Job) -> None:
+        async def step(action: str, **data) -> None:
+            await events.emit(job.run_id, "step", {"agent": "emma", "action": action, "path": SPEC, **data})
+
+        await step("start")
+        try:
+            result = await self._run_emma(
+                job.prompt, job.files.get(SPEC), job.history, lambda model, usage: self._spend(job.run_id, model, usage)
+            )
+        except ModelUnavailable:
+            await step("failed")  # Alex can still work from the request itself.
+            return
+        if result.spec is None:
+            await step("unchanged")
+        else:
+            job.files = job.files | {SPEC: result.spec}
+            await step("spec", content=result.spec)  # The page shows it while Alex is still working.
 
     async def _write_code(self, job: _Job) -> None:
         async def on_step(action: str, path: str) -> None:

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { loadAppData, saveAppData } from '@/lib/appData'
 import { chooseVersion, isActive } from '@/lib/project'
-import { lastError, MAX_REPAIRS } from '@/lib/steps'
+import { describeRun, lastError, MAX_REPAIRS } from '@/lib/steps'
 import type { AppError, Project, Report, VersionDetail } from '@/lib/types'
 import type { useVersion } from '@/lib/useVersion'
 import { buildSrcdoc, SANDBOX } from '@/preview/srcdoc'
@@ -49,7 +49,7 @@ function AppFrame({ projectId, version, onReport }: FrameProps) {
       if (event.source !== frame.current?.contentWindow || event.data?.source !== 'atoms-app') return
       const message = event.data
       if (message.type === 'loaded') {
-        sessionStorage.removeItem(startingKey(version.id))
+        localStorage.removeItem(startingKey(version.id))
         verifier?.loaded(message.empty)
       } else if (message.type === 'storage') {
         saveAppData(projectId, message.data)
@@ -105,28 +105,29 @@ export function Preview({ project, loaded, onReport }: PreviewProps) {
   const id = version?.id
   const { detail, error, attempt, reload } = loaded
   const [allowed, setAllowed] = useState<string | null>(null) // The version the visitor or a live run started.
-  const [checking, setChecking] = useState(false)
+  const [reported, setReported] = useState<string | null>(null) // The version whose result has been sent.
 
   async function report(result: Report) {
     if (!id) return
     // If this fails, the server gives up waiting by itself, and the version can be verified again.
     await onReport(id, result)
-    setChecking(false)
+    setReported(id)
   }
 
-  const frozeBefore = id !== undefined && allowed !== id && sessionStorage.getItem(startingKey(id)) !== null
-  const mayRun = version && (allowed === id || (version.status !== 'unverified' && !frozeBefore))
+  const frozeBefore = id !== undefined && allowed !== id && localStorage.getItem(startingKey(id)) !== null
+  const mayRun = version && (allowed === id || !frozeBefore)
+  const checking = version?.status === 'unverified' && reported !== id
   useEffect(() => {
     if (!mayRun || !detail || !id) return
     setAllowed(id)
-    sessionStorage.setItem(startingKey(id), '1')
+    localStorage.setItem(startingKey(id), '1')
   }, [mayRun, detail, id])
 
   const start = () => {
     if (!id) return
-    sessionStorage.removeItem(startingKey(id))
+    localStorage.removeItem(startingKey(id))
     setAllowed(id)
-    setChecking(version?.status === 'unverified')
+    setReported(null)
     reload()
   }
 
@@ -141,12 +142,13 @@ export function Preview({ project, loaded, onReport }: PreviewProps) {
       </Cover>
     )
   } else if (!version) {
-    if (run) cover = <Cover busy title={run.status === 'queued' ? '正在排队' : 'Alex 正在写代码'}>一般需要 1 到 4 分钟，写好后会自动在这里运行。</Cover>
+    const now = run && describeRun(run).at(-1)
+    if (run && now) cover = <Cover busy title={run.status === 'queued' ? '正在排队' : `${now.who} ${now.lines.at(-1)?.text}`}>一般需要 1 到 4 分钟，写好后会自动在这里运行。</Cover>
     else if (lastRun) cover = <Cover title="这次没有生成成功">{lastRun.end_reason ?? '可以在对话里重新提出要求。'}</Cover>
   } else if (error) {
     cover = <Cover title="应用没有加载出来"><p className="mb-3">{error}</p><Button variant="outline" onClick={start}>重新加载</Button></Cover>
   } else if (!mayRun) {
-    cover = <Cover title="这个版本还没有验证过"><p className="mb-3">上次没有等到它正常运行。它可能会让页面变慢。</p><Button onClick={start}>运行这个版本</Button></Cover>
+    cover = <Cover title="这个版本上次没有打开成功"><p className="mb-3">它可能会让页面变慢或卡住。</p><Button onClick={start}>运行这个版本</Button></Cover>
   } else if (version.status === 'pending' || checking) {
     cover = <Cover busy title="正在验证">应用已经打开，正在确认它不会崩溃。</Cover>
   } else if (!detail) {

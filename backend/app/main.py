@@ -6,6 +6,7 @@ from fastapi.responses import JSONResponse
 
 from app import api
 from app.agents.alex import run_alex
+from app.agents.emma import run_emma
 from app.builder import break_app, build
 from app.db import create_tables
 from app.limits import LimitReached
@@ -27,7 +28,7 @@ async def _lifespan(app: FastAPI):
 
 def create_app(manager: RunManager | None = None) -> FastAPI:
     app = FastAPI(title="Atoms Demo", lifespan=_lifespan)
-    app.state.manager = manager or RunManager(run_alex=run_alex, build=build, break_app=break_app)
+    app.state.manager = manager or RunManager(run_alex=run_alex, run_emma=run_emma, build=build, break_app=break_app)
     app.include_router(api.router)
 
     @app.exception_handler(NotFound)

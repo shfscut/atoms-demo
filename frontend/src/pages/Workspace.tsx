@@ -10,7 +10,7 @@ import { VersionRail } from '@/components/VersionRail'
 import { api, ApiError } from '@/lib/api'
 import { chooseVersion } from '@/lib/project'
 import { navigate } from '@/lib/route'
-import { lastError, MAX_REPAIRS } from '@/lib/steps'
+import { draftSpec, lastError, MAX_REPAIRS } from '@/lib/steps'
 import { useRun } from '@/lib/useRun'
 import { useVersion } from '@/lib/useVersion'
 import type { Project, Run } from '@/lib/types'
@@ -63,6 +63,7 @@ export function Workspace({ projectId }: { projectId: string }) {
   }
 
   const state = badge(project, run)
+  const draft = run && draftSpec(run)
   return (
     <div className="flex h-dvh flex-col">
       <header className="flex items-center gap-3 border-b bg-card px-4 py-2">
@@ -113,9 +114,14 @@ export function Workspace({ projectId }: { projectId: string }) {
             <div className={cn('h-full', tab !== 'app' && 'hidden')}>
               <Preview project={project} loaded={loaded} onReport={(id, report) => act(api.report(id, report))} />
             </div>
-            {tab !== 'app' &&
+            {tab === 'doc' && draft && <DocView spec={draft} draft />}
+            {tab !== 'app' && !(tab === 'doc' && draft) &&
               (loaded.detail ? (
-                tab === 'doc' ? <DocView version={loaded.detail} /> : <CodeView version={loaded.detail} />
+                tab === 'doc' ? (
+                  <DocView spec={loaded.detail.files['/SPEC.md']} draft={false} />
+                ) : (
+                  <CodeView version={loaded.detail} />
+                )
               ) : (
                 <p className="grid h-full place-content-center text-muted-foreground">
                   {loaded.error || (shown ? '正在加载…' : '还没有生成版本')}

@@ -11,13 +11,12 @@ from langchain_core.tools import tool
 from langgraph.errors import GraphRecursionError
 from langgraph.prebuilt import InjectedState
 
-from app.agents.llm import ModelUnavailable, Usage, is_outage, make_llm
+from app.agents.llm import OnUsage, Usage, with_fallback
 from app.builder import Files, build
 
 log = logging.getLogger(__name__)
 
 OnStep = Callable[[str, str], Awaitable[None]]
-OnUsage = Callable[[str, Usage], None]
 
 HISTORY_LIMIT = 10
 ACTIONS = {
@@ -175,15 +174,5 @@ async def _run_with(llm, task: AlexTask, on_step: OnStep, on_usage: OnUsage) -> 
 
 
 async def run_alex(task: AlexTask, on_step: OnStep, on_usage: OnUsage) -> AlexResult:
-    """Runs the task, starting over from the original files on the fallback model if the main one is down."""
-    for which in ("main", "fallback"):
-        llm = make_llm(which)
-        if llm is None:
-            continue
-        try:
-            return await _run_with(llm, task, on_step, on_usage)
-        except Exception as error:
-            if not is_outage(error):
-                raise
-            log.warning("%s model unavailable: %s", which, type(error).__name__)
-    raise ModelUnavailable
+    """Runs the task. If the main model fails, the fallback starts over from the original files."""
+    return await with_fallback(lambda llm: _run_with(llm, task, on_step, on_usage))

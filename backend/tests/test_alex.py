@@ -7,7 +7,7 @@ from langchain_core.language_models.fake_chat_models import FakeMessagesListChat
 from langchain_core.messages import AIMessage, AIMessageChunk
 from langchain_core.outputs import ChatGenerationChunk, ChatResult
 
-from app.agents import alex
+from app.agents import alex, llm
 from app.agents.alex import AlexTask, run_alex
 from app.agents.llm import ModelUnavailable, Usage
 
@@ -62,7 +62,7 @@ def status_error(status, cls=openai.APIStatusError):
 @pytest.fixture
 def run(monkeypatch):
     async def _run(task, main, fallback=None):
-        monkeypatch.setattr(alex, "make_llm", lambda which: main if which == "main" else fallback)
+        monkeypatch.setattr(llm, "make_llm", lambda which: main if which == "main" else fallback)
         steps, usage = [], []
 
         async def on_step(action, path):
@@ -186,7 +186,7 @@ async def test_steps_appear_while_the_file_is_being_written(monkeypatch):
             yield chunk('b"}')
 
     model = Streaming(responses=[], seen=[], tools=[])
-    monkeypatch.setattr(alex, "make_llm", lambda which: model)
+    monkeypatch.setattr(llm, "make_llm", lambda which: model)
 
     async def on_step(action, path):
         steps.append((action, path))

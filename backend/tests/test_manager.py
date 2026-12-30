@@ -4,7 +4,8 @@ import pytest
 import pytest_asyncio
 from sqlalchemy import func, select
 
-from app.agents.llm import ModelUnavailable
+from app.agents.emma import EmmaResult
+from app.agents.llm import ModelUnavailable, Usage
 from app.db import session_factory
 from app.models import ErrorInfo, Message, Project, Run, RunKind, RunStatus, Version, VersionSource, VersionStatus, add_version
 from app.runs.manager import CannotBreak, ProjectBusy, Report, RunManager
@@ -561,3 +562,82 @@ async def test_break_without_a_usable_strategy(make, project):
     with pytest.raises(CannotBreak):
         await start_break(manager, project)
     assert len(await runs_of(project.id)) == 1
+
+
+class FakeEmma:
+    """Each call takes the next scripted spec, None for "no change", or an exception."""
+
+    def __init__(self, *script):
+        self.script = list(script)
+        self.calls = []
+
+    async def __call__(self, prompt, spec, history, on_usage):
+        self.calls.append((prompt, spec, history))
+        step = self.script.pop(0)
+        if isinstance(step, Exception):
+            raise step
+        on_usage("kimi-k3.2-flash", Usage(1_000_000, 0, 0))
+        return EmmaResult(step, Usage())
+
+
+async def emma_steps(run_id):
+    return [(d["action"], d.get("content")) for t, d in await events_of(run_id) if t == "step" and d["agent"] == "emma"]
+
+
+async def test_emma_writes_the_spec_first(make, project):
+    emma = FakeEmma("规格 1", "规格 2", None)
+    manager = make(APP, NEW, app("3"), run_emma=emma)
+    first = await generated(manager, project)
+    assert emma.calls == [("做一个应用", None, [])]
+    assert manager.alex.tasks[0].spec == "规格 1" and manager.alex.tasks[0].files == {}
+    assert (await get(Version, first)).files == APP | {"/SPEC.md": "规格 1"}
+    [run] = await runs_of(project.id)
+    assert await emma_steps(run.id) == [("start", None), ("spec", "规格 1")]
+    assert run.cost_cny == 4
+
+    for expected in ("规格 2", "规格 2"):
+        run = await starter(manager, project)(RunKind.edit, "改一下")
+        version_id = await verifying(run)
+        assert (await get(Version, version_id)).files["/SPEC.md"] == expected
+        await manager.report(version_id, OK)
+        await until(run.id, RunStatus.succeeded)
+    assert emma.calls[1][:2] == ("改一下", "规格 1") and emma.calls[1][2][0] == ("user", "做一个应用")
+    assert await emma_steps(run.id) == [("start", None), ("unchanged", None)]
+
+
+async def test_manager_emma_down(make, project):
+    manager = make(APP, run_emma=FakeEmma(ModelUnavailable()))
+    await generated(manager, project)
+    [run] = await runs_of(project.id)
+    assert await emma_steps(run.id) == [("start", None), ("failed", None)]
+    assert manager.alex.tasks[0].spec is None
+
+
+async def test_a_new_spec_alone_makes_no_version(make, project):
+    manager = make(APP, run_emma=FakeEmma("规格 1", "规格 2"))
+    first = await generated(manager, project)
+    run = await starter(manager, project)(RunKind.edit, "怎么玩？")
+    assert (await until(run.id, *FINISHED)).status == RunStatus.succeeded
+    assert [v.id for v in await versions_of(project.id)] == [first]
+
+
+async def test_repair_skips_emma(make, project):
+    emma = FakeEmma("规格 1")
+    manager = make(APP, app("1"), app("2"), app("2"), app("2"), app("2"), app("5"), run_emma=emma, break_app=breaker())
+    first = await generated(manager, project)
+    await manager.report(first, crash())
+    run = (await runs_of(project.id))[1]
+    second = await next_version(run, first)
+    await manager.report(second, OK)
+    await until(run.id, RunStatus.succeeded)
+
+    run = await start_break(manager, project)
+    broken = await verifying(run)
+    await manager.report(broken, crash())
+    third = await next_version(run, broken)
+    await manager.report(third, crash())
+    await until(run.id, RunStatus.failed)
+    run = await manager.retry(project.id, session_id=project.session_id, ip_hash="ip")
+    await verifying(run)
+    assert len(emma.calls) == 1
+    assert {v.files["/SPEC.md"] for v in await versions_of(project.id)} == {"规格 1"}

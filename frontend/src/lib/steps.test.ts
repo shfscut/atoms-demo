@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { describeRun, lastError } from './steps'
+import { describeRun, draftSpec, lastError } from './steps'
 import type { Run, RunEvent, RunStatus } from './types'
 
 const run = (status: RunStatus, ...events: [string, object][]): Run => ({
@@ -47,7 +47,7 @@ test.each([
 
 test('unverified', () => {
   const r = run('unverified', status('working'), status('building'), version('pending'), status('verifying'), version('unverified'), ['done', { status: 'unverified', reason: null }])
-  expect(lines(r).at(-1)).toEqual(['bad', '未能验证版本 1 是否正常', ''])
+  expect(lines(r).at(-1)).toEqual(['bad', '版本 1 还没验证完，打开预览时会自动继续', ''])
 })
 
 const crash: [string, object] = ['error', { kind: 'runtime', name: 'TypeError', message: 'x is undefined' }]
@@ -87,4 +87,25 @@ test('breaking the app is shown as done on purpose, not by the engineer', () => 
   }])
   const crashed = { ...run('working', broken('pending'), broken('error'), crash, status('working', 1)), kind: 'break' as const }
   expect(describeRun(crashed).map(b => b.who)).toEqual(['演示', '浏览器', 'Alex'])
+})
+
+const emma = (action: string, content?: string): [string, object] => ['step', { agent: 'emma', action, path: '/SPEC.md', content }]
+
+test('Emma writes the spec before Alex starts', () => {
+  const writing = run('working', status('queued'), status('working'), emma('start'))
+  expect(describeRun(writing)).toEqual([{ who: 'Emma', note: '产品经理', lines: [{ state: 'run', text: '正在写需求文档' }] }])
+  expect(draftSpec(writing)).toBeNull()
+
+  const written = run('working', status('working'), emma('start'), emma('spec', '# 规格'))
+  expect(describeRun(written)).toEqual([
+    { who: 'Emma', note: '产品经理', lines: [{ state: 'ok', text: '写好需求文档', code: 'SPEC.md' }] },
+    { who: 'Alex', note: '工程师', lines: [{ state: 'run', text: '正在写代码' }] },
+  ])
+  expect(draftSpec(written)).toBe('# 规格')
+})
+
+test.each([['unchanged', 'ok', '需求文档无需更新'], ['failed', 'bad', '需求文档暂时没写成，直接开始开发']])('Emma: %s', (action, state, text) => {
+  const r = run('working', status('working'), emma('start'), emma(action), step('write', '/src/App.tsx'))
+  expect(describeRun(r)[0].lines).toEqual([{ state, text }])
+  expect(describeRun(r)[1].who).toBe('Alex')
 })

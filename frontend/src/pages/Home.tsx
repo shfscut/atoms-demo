@@ -47,7 +47,7 @@ export function Home() {
         几分钟后就能用
       </h1>
       <p className="mt-3 max-w-xl text-base text-muted-foreground">
-        描述需求，Alex 写出应用并在网页里运行给你看。
+        描述需求，Emma 写清楚要做什么，Alex 写出应用并直接运行。出错时，它会自己修好。
       </p>
 
       <form onSubmit={submit} className="mt-6 rounded-2xl border border-input bg-card p-4 focus-within:border-foreground">
