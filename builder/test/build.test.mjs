@@ -1,0 +1,97 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import vm from 'node:vm'
+import { spawn } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
+import { transform } from 'esbuild'
+import { guardLoops } from '../loop-guard.mjs'
+
+const script = fileURLToPath(new URL('../build.mjs', import.meta.url))
+const APP = 'export default function App(){return <p className="text-red-500">{"</script>"}</p>}'
+
+function build(files) {
+  return new Promise((resolve, reject) => {
+    const p = spawn(process.execPath, [script])
+    let out = '', err = ''
+    p.stdout.on('data', d => (out += d))
+    p.stderr.on('data', d => (err += d))
+    p.on('close', code => {
+      if (code !== 0) return reject(new Error(`exit ${code}: ${err}`))
+      resolve(JSON.parse(out))
+    })
+    p.stdin.end(JSON.stringify({ files }))
+  })
+}
+const errorsOf = async files => {
+  const r = await build(files)
+  assert.equal(r.ok, false)
+  return r.errors.join('\n')
+}
+
+test('bundles_app_with_tailwind', async () => {
+  const r = await build({ '/src/App.tsx': APP, '/SPEC.md': '# spec' })
+  assert.equal(r.ok, true, JSON.stringify(r.errors))
+  assert.match(r.css, /\.text-red-500/)
+  assert.ok(r.js.length > 1000)
+  assert.ok(!r.js.includes('</script'))
+})
+
+test('includes_imported_css_and_icons', async () => {
+  const r = await build({
+    '/src/App.tsx': "import './a.css';import {Play} from 'lucide-react';export default () => <Play/>",
+    '/src/a.css': '.mine{color:rebeccapurple}',
+  })
+  assert.equal(r.ok, true, JSON.stringify(r.errors))
+  assert.match(r.css, /\.mine/)
+})
+
+test('rejects_unknown_dependency', async () => {
+  const e = await errorsOf({ '/src/App.tsx': "import axios from 'axios';export default () => axios" })
+  assert.match(e, /axios/)
+  assert.match(e, /react, react-dom, lucide-react/)
+})
+
+test('rejects_path_escape', async () => {
+  assert.match(await errorsOf({ '/src/App.tsx': APP, '/src/../../x.ts': '' }), /文件路径/)
+  for (const target of ['../../../../../../../../etc/passwd', '/etc/passwd', '../../package.json'])
+    assert.match(await errorsOf({ '/src/App.tsx': `import x from '${target}';export default () => x` }), /只能导入/)
+})
+
+test('rejects_build_config_files', async () => {
+  assert.match(await errorsOf({ '/src/App.tsx': APP, '/src/tsconfig.json': '{}' }), /文件路径/)
+})
+
+test('rejects_css_directives', async () => {
+  for (const d of ['@plugin "x"', '@config "x"', '@import "x"'])
+    assert.match(await errorsOf({ '/src/App.tsx': APP, '/src/a.css': `${d};` }), /CSS 不能使用/)
+})
+
+test('missing_app_entry', async () => {
+  assert.equal(await errorsOf({ '/src/Other.tsx': APP }), '缺少 /src/App.tsx')
+  assert.equal(await errorsOf({ '/src/App.tsx': 'export const App = 1' }), '/src/App.tsx 必须有默认导出')
+})
+
+test('accepts_named_default_export', async () => {
+  const r = await build({ '/src/App.tsx': 'const App = () => null; export { App as default }' })
+  assert.equal(r.ok, true, JSON.stringify(r.errors))
+})
+
+test('reports_syntax_error_with_location', async () => {
+  assert.match(await errorsOf({ '/src/App.tsx': 'export default function App( {' }), /\/src\/App\.tsx.*\d+/)
+})
+
+const run = async code => {
+  const { code: js } = await transform(guardLoops(code, '/src/a.ts'), { loader: 'ts' })
+  return vm.runInNewContext(js, {}, { timeout: 5000 })
+}
+
+test('guards_infinite_loop', async () => {
+  for (const code of ['while(true){}', 'for(;;){}', 'do{}while(true)', 'while(true);', 'let i=0;for(;;)i++', 'if(1)while(true){}', 'a:while(true){b:while(true){continue a}}'])
+    await assert.rejects(run(code), /循环次数过多/, code)
+})
+
+test('normal_loops_are_unchanged', async () => {
+  assert.equal(await run('let n=0;for(let i=0;i<1000;i++)n+=i;n'), 499500)
+  assert.equal(await run('let n=0;o:for(const a of [1,2]){for(const b of [1,2]){if(b===2)continue o;n+=a}}n'), 3)
+  assert.equal(await run('let n=0;for(let i=0;i<1500;i++){for(let j=0;j<1500;j++)n++}n'), 2250000)
+})
