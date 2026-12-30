@@ -19,7 +19,7 @@ from app.agents.alex import HISTORY_LIMIT, AlexResult, AlexTask
 from app.agents.llm import ModelUnavailable, Usage
 from app.builder import BuildResult, Files
 from app.db import session_factory
-from app.limits import cost_cny
+from app.limits import check_auto_repair, cost_cny
 from app.models import (
     ACTIVE,
     ErrorInfo,
@@ -35,14 +35,19 @@ from app.models import (
     _cut,
     add_version,
 )
-from app.runs.rules import has_changes
+from app.runs.rules import MAX_REPAIRS, after_failure, has_changes, initial_repair_count, same_error
 
 log = logging.getLogger(__name__)
 
 SPEC = "/SPEC.md"
+USER_MESSAGES = {RunKind.repair: "", RunKind.retry: "再试一次"}  # Other runs start with the user's own words.
 
 
 class ProjectBusy(Exception):
+    pass
+
+
+class NothingToRetry(Exception):
     pass
 
 
@@ -67,6 +72,8 @@ class _Job:
     files: Files = field(default_factory=dict)
     base_version_id: str | None = None
     history: list[tuple[str, str]] = field(default_factory=list)
+    error: ErrorInfo | None = None  # What the next attempt has to fix.
+    app_data: str | None = None
     repair_count: int = 0
     reply: str = ""
     work_left: float = 0
@@ -116,16 +123,22 @@ class RunManager:
 
     # Entry points
 
-    async def start(self, project_id: str, kind: RunKind, *, prompt: str = "", session_id: str, ip_hash: str) -> Run:
-        run = Run(project_id=project_id, session_id=session_id, kind=kind, prompt=prompt, ip_hash=ip_hash)
+    async def start(
+        self, project_id: str, kind: RunKind, *, prompt: str = "", session_id: str, ip_hash: str, **fields
+    ) -> Run:
+        """Starts a run. A repair or retry also needs the `last_files` and `last_error` to start from."""
+        run = Run(project_id=project_id, session_id=session_id, kind=kind, prompt=prompt, ip_hash=ip_hash, **fields)
         async with session_factory()() as db:
             db.add(run)
             try:
                 await db.flush()
             except IntegrityError as error:
                 raise ProjectBusy from error
-            db.add(Message(project_id=project_id, run_id=run.id, role="user", content=prompt))
-            event = await events.add(db, run.id, "status", {"status": RunStatus.queued, "repair_count": 0})
+            if message := USER_MESSAGES.get(kind, prompt):
+                db.add(Message(project_id=project_id, run_id=run.id, role="user", content=message))
+            event = await events.add(
+                db, run.id, "status", {"status": RunStatus.queued, "repair_count": run.repair_count or 0}
+            )
             await db.commit()
         events.publish(event)
         self._tasks[run.id] = asyncio.create_task(self._execute(run))
@@ -135,22 +148,90 @@ class RunManager:
         await self._cancel(run_id)
         await self._finish(run_id, RunStatus.stopped)
 
-    async def report(self, version_id: str, report: Report) -> None:
+    async def retry(self, project_id: str, *, session_id: str, ip_hash: str) -> Run:
+        """Gives the last failed run another set of attempts."""
+        async with session_factory()() as db:
+            last = await db.scalar(
+                select(Run).where(Run.project_id == project_id).order_by(Run.created_at.desc()).limit(1)
+            )
+        if last and last.status in ACTIVE:
+            raise ProjectBusy
+        if not last or last.status not in (RunStatus.failed, RunStatus.interrupted) or not last.last_error:
+            raise NothingToRetry
+        return await self.start(
+            project_id,
+            RunKind.retry,
+            prompt=last.prompt,
+            session_id=session_id,
+            ip_hash=ip_hash,
+            base_version_id=last.candidate_version_id or last.base_version_id,
+            last_files=last.last_files,
+            last_error=last.last_error,
+            app_data=last.app_data,
+        )
+
+    async def report(self, version_id: str, report: Report, ip_hash: str = "") -> None:
         """Handles what the browser reported. Late, repeated and unknown reports are ignored."""
         new_status = {
             "ok": VersionStatus.ok,
             "error": VersionStatus.error,
             "no_signal": VersionStatus.unverified,
         }[report.result]
+        error = (report.error or ErrorInfo(kind="runtime", message="未知错误")) if report.result == "error" else None
         async with session_factory()() as db:
             for before in (VersionStatus.pending, VersionStatus.unverified):
-                if await _claim(db, version_id, before, new_status, report.error):
+                if await _claim(db, version_id, before, new_status, error):
                     if new_status == VersionStatus.ok:
                         await self._make_current(db, version_id)
                     await db.commit()
-                    if (verdict := self._verdicts.get(version_id)) and not verdict.done():
-                        verdict.set_result(report)
-                    return
+                    break
+            else:
+                before = VersionStatus.ok
+        if verdict := self._verdicts.get(version_id):
+            if not verdict.done():
+                verdict.set_result(report)
+        elif error and before != VersionStatus.pending:
+            await self._repair_finished_version(version_id, before, error, report.app_data, ip_hash)
+
+    async def _repair_finished_version(
+        self, version_id: str, status: VersionStatus, error: ErrorInfo, app_data: str | None, ip_hash: str
+    ) -> None:
+        """Starts a repair for a version that crashed after its own run had ended."""
+        async with session_factory()() as db:
+            version = await db.get(Version, version_id)
+            project = version and await db.get(Project, version.project_id)
+            if not project or project.is_example:
+                return
+            if status == VersionStatus.ok and project.current_version_id != version_id:
+                return
+            if await self._was_tried(db, version_id, error):
+                return
+            producing = await db.get(Run, version.run_id) if version.run_id else None
+            fixed = ErrorInfo(**producing.last_error) if producing and producing.last_error else None
+            await check_auto_repair(db, project.session_id, ip_hash)
+        try:
+            await self.start(
+                project.id,
+                RunKind.repair,
+                session_id=project.session_id,
+                ip_hash=ip_hash,
+                repair_count=initial_repair_count(status, producing, fixed, error),
+                base_version_id=version.id,
+                last_files=version.files,
+                last_error=error.model_dump(),
+                app_data=app_data,
+            )
+        except ProjectBusy:
+            pass  # The active run will replace this version anyway.
+
+    async def _was_tried(self, db: AsyncSession, version_id: str, error: ErrorInfo) -> bool:
+        """Whether this crash of this version already had its automatic repair."""
+        rows = await db.scalars(
+            select(RunEvent.data)
+            .join(Run, Run.id == RunEvent.run_id)
+            .where(Run.kind == RunKind.repair, Run.base_version_id == version_id, RunEvent.type == "error")
+        )
+        return any(same_error(ErrorInfo(**data), error) for data in rows)
 
     async def recover(self) -> None:
         """Ends runs that were cut off by a restart."""
@@ -190,24 +271,54 @@ class RunManager:
             project_id=run.project_id,
             prompt=run.prompt,
             source=VersionSource.generate,
+            repair_count=run.repair_count,
             work_left=self._work_timeout,
         )
         if run.kind == RunKind.edit:
             job.source = VersionSource.edit
             await self._load_project(job)
-        built = await self._develop(job)
-        if built is None:
-            await self._say(job, "alex", job.reply or "没有需要修改的地方。")
-            return
-        if not built.ok:
-            raise _Failed(built.error)
-        report = await self._verify(job, built)
-        if report.result == "no_signal":
-            await self._finish(run.id, RunStatus.unverified)
-        elif report.result == "error":
-            raise _Failed(_describe(report.error))
-        else:
-            await self._say(job, "alex", job.reply)
+        elif run.kind in (RunKind.repair, RunKind.retry):
+            job.files, job.base_version_id = run.last_files, run.base_version_id
+            await self._next_attempt(job, ErrorInfo(**run.last_error), run.app_data)
+
+        while True:
+            built = await self._develop(job)
+            if built is None and job.error is None:
+                await self._say(job, "alex", job.reply or "没有需要修改的地方。")
+                return
+            if built is None:  # The repair changed nothing, so the error is still there.
+                await self._next_attempt(job, job.error, job.app_data)
+            elif not built.ok:
+                await self._next_attempt(job, _build_error(built.error), None)
+            else:
+                report = await self._verify(job, built)
+                if report.result == "ok":
+                    break
+                if report.result == "no_signal":
+                    await self._finish(run.id, RunStatus.unverified)
+                    return
+                await self._next_attempt(job, report.error or ErrorInfo(kind="runtime"), report.app_data)
+
+        if run.kind == RunKind.repair:
+            # Only loading was checked, not what the user did when it crashed.
+            job.reply = f"{job.reply}\n\n已修复，请重试刚才的操作。".strip()
+        await self._say(job, "alex", job.reply)
+
+    async def _next_attempt(self, job: _Job, error: ErrorInfo, app_data: str | None) -> None:
+        """Records the error and prepares its repair, or ends the run if there have been too many."""
+        async with session_factory()() as db:
+            values = {"last_files": job.files, "last_error": error.model_dump(), "app_data": app_data}
+            await db.execute(update(Run).where(Run.id == job.run_id).values(**values))
+            data = {"kind": error.kind, "name": error.name, "message": error.message}
+            event = await events.add(db, job.run_id, "error", data)
+            await db.commit()
+            project = await db.get(Project, job.project_id)
+            current = project.current_version_id and await db.get(Version, project.current_version_id)
+        events.publish(event)
+        if after_failure(job.repair_count) == "fail":
+            raise _Failed(f"修了 {MAX_REPAIRS} 次仍有问题" + (f"，当前仍是版本 {current.number}" if current else ""))
+        job.repair_count += 1
+        job.source, job.error, job.app_data = VersionSource.repair, error, app_data
 
     async def _load_project(self, job: _Job) -> None:
         """Starts from the current version, or from the latest files if nothing has worked yet."""
@@ -227,7 +338,7 @@ class RunManager:
             await db.commit()
 
     async def _develop(self, job: _Job) -> BuildResult | None:
-        """Writes and builds the code. Returns None if an edit changed nothing, as when the user asked a question."""
+        """Writes and builds the code. Returns None if nothing changed, as when the user asked a question."""
         async with self._slots:
             started = time.monotonic()
             try:
@@ -235,7 +346,7 @@ class RunManager:
                     await self._set_status(job, RunStatus.working)
                     before = job.files
                     await self._write_code(job)
-                    if job.source == VersionSource.edit and not has_changes(before, job.files):
+                    if job.source != VersionSource.generate and not has_changes(before, job.files):
                         return None
                     await self._set_status(job, RunStatus.building, last_files=job.files)
                     return await self._build(job.files)
@@ -250,8 +361,15 @@ class RunManager:
 
         spec = job.files.get(SPEC)
         source = {path: code for path, code in job.files.items() if path != SPEC}
-        mode = "edit" if source else "generate"
-        task = AlexTask(mode=mode, prompt=job.prompt, files=source, spec=spec, history=job.history)
+        task = AlexTask(
+            mode="repair" if job.error else "edit" if source else "generate",
+            prompt=job.prompt,
+            files=source,
+            spec=spec,
+            history=job.history,
+            error=_describe(job.error) if job.error else None,
+            app_data=job.app_data,
+        )
         result = await self._run_alex(task, on_step, lambda model, usage: self._spend(job.run_id, model, usage))
         job.files = result.files | ({SPEC: spec} if spec else {})
         job.reply = result.reply
@@ -284,6 +402,7 @@ class RunManager:
             del self._verdicts[version.id]
         async with session_factory()() as db:
             version = await db.get(Version, version.id)
+        job.base_version_id = version.id  # A repair would start from here.
         await events.emit(job.run_id, "version", _version_event(version))
         return report
 
@@ -291,7 +410,7 @@ class RunManager:
 
     async def _set_status(self, job: _Job, status: RunStatus, **values) -> None:
         async with session_factory()() as db:
-            await db.execute(update(Run).where(Run.id == job.run_id).values(status=status, **values))
+            await db.execute(update(Run).where(Run.id == job.run_id).values(status=status, repair_count=job.repair_count, **values))
             data = {"status": status, "repair_count": job.repair_count}
             event = await events.add(db, job.run_id, "status", data)
             await db.commit()
@@ -344,7 +463,11 @@ class RunManager:
         spent.cost += cost_cny(usage, model)
 
 
-def _describe(error: ErrorInfo | None) -> str:
-    if error is None:
-        return "应用运行出错"
-    return f"{error.name}: {error.message}" if error.name else error.message
+def _build_error(output: str) -> ErrorInfo:
+    return ErrorInfo(kind="build", name="打包失败", message=output, stack=output)
+
+
+def _describe(error: ErrorInfo) -> str:
+    """The error as Alex sees it. A stack usually repeats the message."""
+    title = f"{error.name}: {error.message}" if error.name else error.message
+    return error.stack if error.message and error.message in error.stack else f"{title}\n{error.stack}".strip()

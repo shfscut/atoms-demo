@@ -101,6 +101,8 @@ def _prompt(task: AlexTask) -> str:
     elif task.mode == "edit":
         parts.append(f"用户的新要求：\n{task.prompt}\n\n只改与要求有关的部分，没有提到的功能保持不变。")
     else:
+        if task.prompt:
+            parts.append(f"用户最初的要求（供参考）：\n{task.prompt}")
         parts.append(_data("应用出错了，错误信息", task.error or "未知错误"))
         if task.app_data:
             parts.append(_data("出错时应用保存在 localStorage 的数据", task.app_data))

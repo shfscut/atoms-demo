@@ -1,17 +1,28 @@
 import { isActive } from './project'
 import type { Run } from './types'
 
-export interface Line { state: 'ok' | 'run' | 'bad'; text: string; code?: string }
+export interface Line { state: 'ok' | 'run' | 'bad'; text: string; code?: string; detail?: string }
 export interface Block { who: string; note: string; lines: Line[]; reply?: string }
 
 const FILE_ACTIONS: Record<string, string> = { write: '写入', edit: '修改', delete: '删除' }
 const fileName = (path: string) => path.split('/').at(-1)
 
+export const MAX_REPAIRS = 3
+
+const describeError = ({ kind, name, message }: { kind: string; name: string; message: string }) =>
+  kind === 'build' || !name ? message : `${name}: ${message}`
+
+/** The most recent error of a run, or null if nothing went wrong. */
+export function lastError(run: Run): string | null {
+  const event = run.events.findLast(e => e.type === 'error')
+  return event?.type === 'error' ? describeError(event.data) : null
+}
+
 /** Turns a run's events into what the chat shows. */
 export function describeRun(run: Run): Block[] {
   const blocks: Block[] = []
   const block = () => {
-    if (!blocks.length) blocks.push({ who: 'Alex', note: '工程师', lines: [] })
+    if (blocks.at(-1)?.who !== 'Alex') blocks.push({ who: 'Alex', note: '工程师', lines: [] })
     return blocks.at(-1)!
   }
   const add = (state: Line['state'], text: string, code?: string) => {
@@ -21,7 +32,13 @@ export function describeRun(run: Run): Block[] {
 
   for (const event of run.events) {
     if (event.type === 'status' && event.data.status === 'working') {
-      blocks.push({ who: 'Alex', note: '工程师', lines: [] })
+      const count = event.data.repair_count
+      const note = count ? `工程师 · 第 ${count} 次修复，最多 ${MAX_REPAIRS} 次` : '工程师'
+      blocks.push({ who: 'Alex', note, lines: [] })
+    } else if (event.type === 'error') {
+      const detail = describeError(event.data)
+      if (event.data.kind === 'build') block().lines.push({ state: 'bad', text: '打包没有通过', detail })
+      else blocks.push({ who: '浏览器', note: '自动检测', lines: [{ state: 'bad', text: '应用崩溃了', detail }] })
     } else if (event.type === 'step') {
       const { action, path } = event.data
       if (action === 'read') add('ok', '读取现有代码')
@@ -41,6 +58,6 @@ export function describeRun(run: Run): Block[] {
   }
 
   if (isActive(run))
-    add('run', { queued: '排队中', working: '正在写代码', building: '正在打包', verifying: '正在浏览器里试运行' }[run.status as 'queued'])
+    add('run', { queued: '排队中', working: run.repair_count ? '正在修复' : '正在写代码', building: '正在打包', verifying: '正在浏览器里试运行' }[run.status as 'queued'])
   return blocks
 }

@@ -1,10 +1,14 @@
 import { useEffect, useRef, type ReactNode } from 'react'
-import { describeRun, type Line } from '@/lib/steps'
+import { Button } from '@/components/ui/button'
+import { describeRun, lastError, type Line } from '@/lib/steps'
 import type { Run } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
 const MARK = { ok: '✓', run: '●', bad: '!' }
 const COLOR = { ok: 'text-ok', run: 'text-run animate-pulse', bad: 'text-bad' }
+
+// A retry carries the original request along, but that is not what the visitor said.
+const said = (run: Run) => (run.kind === 'retry' ? '再试一次' : run.prompt)
 
 function Step({ line }: { line: Line }) {
   return (
@@ -12,12 +16,25 @@ function Step({ line }: { line: Line }) {
       <span className={cn('text-center font-bold', COLOR[line.state])} aria-hidden>{MARK[line.state]}</span>
       <span className="min-w-0 break-words">
         {line.text} {line.code && <code className="font-mono text-[12.5px]">{line.code}</code>}
+        {line.detail && (
+          <span className="mt-1 block max-h-40 overflow-auto rounded-lg bg-bad-soft px-2.5 py-2 font-mono text-[12.5px] whitespace-pre-wrap">
+            {line.detail}
+          </span>
+        )}
       </span>
     </li>
   )
 }
 
-export function Chat({ runs, children }: { runs: Run[]; children: ReactNode }) {
+interface ChatProps {
+  runs: Run[]
+  onRetry(): void
+  children: ReactNode
+}
+
+export function Chat({ runs, onRetry, children }: ChatProps) {
+  const last = runs.at(-1)
+  const canRetry = last && ['failed', 'interrupted'].includes(last.status) && lastError(last) !== null
   const log = useRef<HTMLDivElement>(null)
   const size = runs.reduce((n, r) => n + 1 + r.events.length, 0)
   useEffect(() => {
@@ -29,9 +46,9 @@ export function Chat({ runs, children }: { runs: Run[]; children: ReactNode }) {
       <div ref={log} className="min-h-0 flex-1 overflow-auto px-4 py-4" aria-live="polite">
         {runs.map(run => (
           <div key={run.id}>
-            {run.prompt && (
+            {said(run) && (
               <p className="mb-4 ml-auto w-fit max-w-[90%] rounded-xl rounded-br-sm bg-secondary px-3 py-2 break-words whitespace-pre-wrap">
-                {run.prompt}
+                {said(run)}
               </p>
             )}
             {describeRun(run).map((block, i) => (
@@ -45,6 +62,7 @@ export function Chat({ runs, children }: { runs: Run[]; children: ReactNode }) {
             ))}
           </div>
         ))}
+        {canRetry && <Button variant="outline" className="ml-6.5" onClick={onRetry}>再试一次</Button>}
       </div>
       {children}
     </div>

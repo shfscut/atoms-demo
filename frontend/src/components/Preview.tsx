@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
-import { api } from '@/lib/api'
 import { loadAppData, saveAppData } from '@/lib/appData'
 import { chooseVersion, isActive } from '@/lib/project'
+import { lastError, MAX_REPAIRS } from '@/lib/steps'
 import type { AppError, Project, Report, VersionDetail } from '@/lib/types'
 import type { useVersion } from '@/lib/useVersion'
 import { buildSrcdoc, SANDBOX } from '@/preview/srcdoc'
@@ -92,31 +92,27 @@ function Cover({ busy, title, children }: { busy?: boolean; title: string; child
 interface PreviewProps {
   project: Project
   loaded: ReturnType<typeof useVersion>
-  refresh(): Promise<void>
+  onReport(versionId: string, report: Report): Promise<void>
 }
 
-export function Preview({ project, loaded, refresh }: PreviewProps) {
+export function Preview({ project, loaded, onReport }: PreviewProps) {
   const version = chooseVersion(project)
   const run = project.runs.find(isActive)
   const lastRun = project.runs.at(-1)
+  // A crashed app is taken down until the next version arrives. If none does, the old one starts afresh.
+  const crash = run && version?.status !== 'pending' ? lastError(run) : null
+  const repairing = crash !== null
   const id = version?.id
   const { detail, error, attempt, reload } = loaded
   const [allowed, setAllowed] = useState<string | null>(null) // The version the visitor or a live run started.
   const [checking, setChecking] = useState(false)
 
-  const onReport = useCallback(
-    async (report: Report) => {
-      if (!id) return
-      try {
-        await api.report(id, report)
-      } catch {
-        // The server gives up waiting by itself, and the version can be verified again.
-      }
-      setChecking(false)
-      await refresh()
-    },
-    [id, refresh],
-  )
+  async function report(result: Report) {
+    if (!id) return
+    // If this fails, the server gives up waiting by itself, and the version can be verified again.
+    await onReport(id, result)
+    setChecking(false)
+  }
 
   const frozeBefore = id !== undefined && allowed !== id && sessionStorage.getItem(startingKey(id)) !== null
   const mayRun = version && (allowed === id || (version.status !== 'unverified' && !frozeBefore))
@@ -135,7 +131,16 @@ export function Preview({ project, loaded, refresh }: PreviewProps) {
   }
 
   let cover: ReactNode = null
-  if (!version) {
+  if (run && repairing) {
+    cover = (
+      <Cover busy title={run.repair_count ? 'Alex 正在修复' : '应用崩溃了'}>
+        {run.repair_count
+          ? `第 ${run.repair_count} 次尝试，最多 ${MAX_REPAIRS} 次。`
+          : '已经抓到浏览器里的真实报错，正在交给 Alex。'}
+        <pre className="mt-3 max-h-40 overflow-auto rounded-lg bg-bad-soft p-3 text-left font-mono text-[12.5px] whitespace-pre-wrap text-bad">{crash}</pre>
+      </Cover>
+    )
+  } else if (!version) {
     if (run) cover = <Cover busy title={run.status === 'queued' ? '正在排队' : 'Alex 正在写代码'}>一般需要 1 到 4 分钟，写好后会自动在这里运行。</Cover>
     else if (lastRun) cover = <Cover title="这次没有生成成功">{lastRun.end_reason ?? '可以在对话里重新提出要求。'}</Cover>
   } else if (error) {
@@ -157,7 +162,7 @@ export function Preview({ project, loaded, refresh }: PreviewProps) {
         </div>
       )}
       <div className="relative min-h-0 flex-1">
-        {mayRun && detail && <AppFrame key={`${id}-${attempt}`} projectId={project.id} version={detail} onReport={onReport} />}
+        {mayRun && detail && !repairing && <AppFrame key={`${id}-${attempt}`} projectId={project.id} version={detail} onReport={report} />}
         {cover}
       </div>
     </div>

@@ -9,7 +9,7 @@ from app.agents.alex import run_alex
 from app.builder import build
 from app.db import create_tables
 from app.limits import LimitReached
-from app.runs.manager import ProjectBusy, RunManager
+from app.runs.manager import NothingToRetry, ProjectBusy, RunManager
 from app.session import NotFound
 
 
@@ -38,13 +38,17 @@ def create_app(manager: RunManager | None = None) -> FastAPI:
     async def busy(request: Request, error: ProjectBusy):
         return _error(409, "busy", "有任务正在进行，请等它完成或先停止")
 
+    @app.exception_handler(NothingToRetry)
+    async def nothing_to_retry(request: Request, error: NothingToRetry):
+        return _error(409, "nothing_to_retry", "没有可以重试的失败")
+
     @app.exception_handler(LimitReached)
     async def limit(request: Request, error: LimitReached):
         return _error(429, "limit", str(error))
 
     @app.exception_handler(RequestValidationError)
     async def invalid(request: Request, error: RequestValidationError):
-        about_prompt = any("prompt" in e["loc"] for e in error.errors())
+        about_prompt = any({"prompt", "content"} & set(e["loc"]) for e in error.errors())
         return _error(422, "invalid", "请输入 1 到 2000 字的需求" if about_prompt else "请求格式不正确")
 
     @app.get("/healthz")

@@ -5,6 +5,7 @@ import pytest_asyncio
 from sqlalchemy import func, select
 
 from app.agents.llm import ModelUnavailable
+from app.db import session_factory
 from app.models import ErrorInfo, Message, Project, Run, RunKind, RunStatus, Version, VersionSource, VersionStatus, add_version
 from app.runs.manager import ProjectBusy, Report, RunManager
 from tests.helpers import APP, FINISHED, FakeAlex, current_of, events_of, fake_build, get, starter, until, versions_of
@@ -60,12 +61,15 @@ async def test_generate_then_ok(make, project, db):
     assert [tuple(m) for m in messages] == [("user", "做一个应用"), ("alex", "回复1")]
 
 
-async def test_generate_without_app_fails(make, project):
-    run = await starter(make({}), project)()
+async def test_missing_app_repairs(make, project):
+    manager = make({}, APP)
+    run = await starter(manager, project)()
+    await manager.report(await verifying(run), OK)
     done = await until(run.id, *FINISHED)
-    assert done.status == RunStatus.failed
-    assert "缺少 /src/App.tsx" in done.end_reason
-    assert await versions_of(project.id) == []
+    assert (done.status, done.repair_count) == (RunStatus.succeeded, 1)
+    task = manager.alex.tasks[1]
+    assert (task.mode, task.prompt) == ("repair", "做一个应用")
+    assert "缺少 /src/App.tsx" in task.error
 
 
 async def test_verify_timeout(make, project):
@@ -252,7 +256,7 @@ async def test_edit_starts_from_current_version(make, project, db):
 
 @pytest.mark.parametrize("ending", ["error", "no_signal", "stop"])
 async def test_edit_keeps_current_until_ok(make, project, ending):
-    manager = make(APP, NEW)
+    manager = make(APP, NEW)  # Alex repeats itself, so the crash is never repaired.
     first = await generated(manager, project)
     run = await starter(manager, project)(RunKind.edit, "改坏")
     second = await verifying(run)
@@ -278,7 +282,7 @@ async def test_question_makes_no_version(make, project):
 
 
 async def test_edit_without_ok_version(make, project):
-    manager = make(APP, NEW)
+    manager = make(APP, APP, APP, APP, NEW)
     run = await starter(manager, project)()
     broken = await verifying(run)
     await manager.report(broken, crash())
@@ -286,18 +290,18 @@ async def test_edit_without_ok_version(make, project):
 
     run = await starter(manager, project)(RunKind.edit, "修一下")
     version = await get(Version, await verifying(run))
-    assert manager.alex.tasks[1].files == APP
+    assert manager.alex.tasks[4].files == APP
     assert version.base_version_id == broken
 
 
 async def test_edit_after_a_failed_build_starts_from_its_files(make, project):
     bad = {"/src/App.tsx": "BAD"}
-    manager = make(bad, NEW)
+    manager = make(bad, bad, bad, bad, NEW)
     run = await starter(manager, project)()
     await until(run.id, RunStatus.failed)
     run = await starter(manager, project)(RunKind.edit, "修一下")
     assert (await get(Version, await verifying(run))).base_version_id is None
-    assert (manager.alex.tasks[1].mode, manager.alex.tasks[1].files) == ("edit", bad)
+    assert (manager.alex.tasks[4].mode, manager.alex.tasks[4].files) == ("edit", bad)
 
 
 async def test_edit_with_nothing_to_edit_generates_from_the_conversation(make, project):
@@ -308,3 +312,170 @@ async def test_edit_with_nothing_to_edit_generates_from_the_conversation(make, p
     await verifying(run)
     task = manager.alex.tasks[1]
     assert (task.mode, task.files, task.history) == ("generate", {}, [("user", "做一个番茄钟")])
+
+
+def app(code):
+    return {"/src/App.tsx": code}
+
+
+async def runs_of(project_id) -> list[Run]:
+    async with session_factory()() as db:
+        return list(await db.scalars(select(Run).where(Run.project_id == project_id).order_by(Run.created_at)))
+
+
+async def next_version(run, after):
+    """Waits until the run has a newer version than `after` waiting for the browser."""
+    async with asyncio.timeout(3):
+        while True:
+            current = await get(Run, run.id)
+            if current.status == RunStatus.verifying and current.candidate_version_id != after:
+                return current.candidate_version_id
+            await asyncio.sleep(0.005)
+
+
+async def test_build_failure_repairs(make, project):
+    manager = make(app("BAD 1"), APP)
+    run = await starter(manager, project)()
+    await manager.report(await verifying(run), OK)
+    done = await until(run.id, RunStatus.succeeded)
+    assert done.repair_count == 1
+    task = manager.alex.tasks[1]
+    assert (task.mode, task.files) == ("repair", app("BAD 1"))
+    assert "语法错误：BAD 1" in task.error
+    assert [(v.number, v.source, v.status) for v in await versions_of(project.id)] == [(1, "repair", "ok")]
+    errors = [d for t, d in await events_of(run.id) if t == "error"]
+    assert [(e["kind"], "BAD 1" in e["message"]) for e in errors] == [("build", True)]
+
+
+async def test_runtime_error_repairs(make, project):
+    manager = make(APP, NEW)
+    run = await starter(manager, project)()
+    first = await verifying(run)
+    await manager.report(first, crash().model_copy(update={"app_data": '{"best":"1"}'}))
+    second = await next_version(run, first)
+    assert (await get(Run, run.id)).repair_count == 1
+    task = manager.alex.tasks[1]
+    assert (task.mode, task.files, task.app_data) == ("repair", APP, '{"best":"1"}')
+    assert "TypeError: x is undefined" in task.error and "at App" in task.error
+
+    await manager.report(second, OK)
+    await until(run.id, RunStatus.succeeded)
+    versions = await versions_of(project.id)
+    assert [(v.source, v.status, v.base_version_id) for v in versions] == [
+        ("generate", "error", None),
+        ("repair", "ok", first),
+    ]
+    assert await current_of(project.id) == second
+
+
+async def test_build_and_runtime_share_budget(make, project):
+    manager = make(APP, app("BAD"), app("1"), app("2"), app("3"))
+    current = await generated(manager, project)
+    run = await starter(manager, project)(RunKind.edit, "改一下")
+    version_id = current
+    for _ in range(3):
+        version_id = await next_version(run, version_id)
+        await manager.report(version_id, crash())
+    done = await until(run.id, *FINISHED)
+    assert (done.status, done.repair_count) == (RunStatus.failed, 3)
+    assert done.end_reason == "修了 3 次仍有问题，当前仍是版本 1"
+    assert len(manager.alex.tasks) == 1 + 4
+    assert await current_of(project.id) == current
+
+
+async def test_crash_after_ok_starts_repair(make, project):
+    manager = make(APP, NEW)
+    first = await generated(manager, project)
+    await manager.report(first, crash())
+    run = (await runs_of(project.id))[1]
+    second = await next_version(run, first)
+    assert (run.kind, run.base_version_id, run.session_id) == ("repair", first, project.session_id)
+    await manager.report(first, crash("another"))  # Ignored, a run is active.
+    assert (await get(Version, first)).status == VersionStatus.ok
+    assert await current_of(project.id) == first
+
+    await manager.report(second, OK)
+    done = await until(run.id, RunStatus.succeeded)
+    assert done.repair_count == 1
+    assert await current_of(project.id) == second
+    assert len(await runs_of(project.id)) == 2
+    replies = [d["content"] for t, d in await events_of(run.id) if t == "message"]
+    assert replies == ["回复2\n\n已修复，请重试刚才的操作。"]
+
+
+@pytest.mark.parametrize(("message", "count"), [("x is undefined", 2), ("other", 1)])
+async def test_same_error_after_repair_continues_count(make, project, message, count):
+    manager = make(APP, app("1"), app("2"))
+    first = await generated(manager, project)
+    await manager.report(first, crash())
+    run = (await runs_of(project.id))[1]
+    second = await next_version(run, first)
+    await manager.report(second, OK)
+    await until(run.id, RunStatus.succeeded)
+
+    await manager.report(second, crash(message))
+    run = (await runs_of(project.id))[2]
+    await next_version(run, second)
+    assert (await get(Run, run.id)).repair_count == count
+
+
+async def test_unverified_error_inherits_count(make, project):
+    manager = make(APP, app("1"), app("2"))
+    run = await starter(manager, project)()
+    first = await verifying(run)
+    await manager.report(first, crash())
+    second = await next_version(run, first)
+    await manager.report(second, Report(result="no_signal"))
+    await until(run.id, RunStatus.unverified)
+
+    await manager.report(second, crash())
+    assert (await get(Version, second)).status == VersionStatus.error
+    repair = (await runs_of(project.id))[1]
+    await next_version(repair, second)
+    assert (await get(Run, repair.id)).repair_count == 2
+
+
+async def test_interaction_repair_failure_keeps_current(make, project):
+    manager = make(APP)  # Alex changes nothing, which must not count as a repair.
+    first = await generated(manager, project)
+    await manager.report(first, crash())
+    run = (await runs_of(project.id))[1]
+    done = await until(run.id, *FINISHED)
+    assert (done.status, done.repair_count) == (RunStatus.failed, 3)
+    assert await current_of(project.id) == first
+    assert len(await versions_of(project.id)) == 1
+
+    await manager.report(first, crash())  # The same crash again does not spend more on it.
+    assert len(await runs_of(project.id)) == 2
+    await manager.report(first, crash("another"))
+    assert len(await runs_of(project.id)) == 3
+
+
+async def test_crash_of_an_old_version_is_ignored(make, project):
+    manager = make(APP, NEW)
+    first = await generated(manager, project)
+    run = await starter(manager, project)(RunKind.edit, "改一下")
+    await manager.report(await verifying(run), OK)
+    await until(run.id, RunStatus.succeeded)
+    await manager.report(first, crash())
+    assert len(await runs_of(project.id)) == 2
+
+
+async def test_retry_starts_from_the_last_failure(make, project):
+    manager = make(APP, app("1"), app("2"), app("3"), app("4"))
+    run = await starter(manager, project)()
+    version_id = None
+    for i in range(4):
+        version_id = await next_version(run, version_id)
+        await manager.report(version_id, crash(f"error {i}"))
+    await until(run.id, RunStatus.failed)
+
+    retry = await manager.retry(project.id, session_id=project.session_id, ip_hash="ip")
+    fixed = await next_version(retry, None)
+    task = manager.alex.tasks[4]
+    assert (task.mode, task.files, task.prompt) == ("repair", app("3"), "做一个应用")
+    assert "error 3" in task.error
+    assert (await get(Version, fixed)).base_version_id == version_id
+    await manager.report(fixed, OK)
+    done = await until(retry.id, *FINISHED)
+    assert (done.kind, done.status, done.repair_count) == ("retry", RunStatus.succeeded, 1)

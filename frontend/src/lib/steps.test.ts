@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { describeRun } from './steps'
+import { describeRun, lastError } from './steps'
 import type { Run, RunEvent, RunStatus } from './types'
 
 const run = (status: RunStatus, ...events: [string, object][]): Run => ({
@@ -48,4 +48,29 @@ test.each([
 test('unverified', () => {
   const r = run('unverified', status('working'), status('building'), version('pending'), status('verifying'), version('unverified'), ['done', { status: 'unverified', reason: null }])
   expect(lines(r).at(-1)).toEqual(['bad', '未能验证版本 1 是否正常', ''])
+})
+
+const crash: [string, object] = ['error', { kind: 'runtime', name: 'TypeError', message: 'x is undefined' }]
+
+test('a crash during verification and its repair', () => {
+  const r = run('working', status('working'), step('write', '/src/App.tsx'), status('building'), version('pending'), status('verifying'), version('error'), crash, status('working', 1), step('edit', '/src/App.tsx'))
+  const blocks = describeRun({ ...r, repair_count: 1 })
+  expect(blocks.map(b => [b.who, b.note])).toEqual([['Alex', '工程师'], ['浏览器', '自动检测'], ['Alex', '工程师 · 第 1 次修复，最多 3 次']])
+  expect(blocks[1].lines).toEqual([{ state: 'bad', text: '应用崩溃了', detail: 'TypeError: x is undefined' }])
+  expect(blocks[2].lines).toEqual([{ state: 'ok', text: '修改', code: 'App.tsx' }, { state: 'run', text: '正在修复' }])
+})
+
+test('build errors belong to the engineer', () => {
+  const r = run('working', status('working'), status('building'), ['error', { kind: 'build', name: '打包失败', message: 'App.tsx:3 bad' }], status('working', 1))
+  expect(describeRun(r)[0]).toMatchObject({ who: 'Alex', lines: [{ state: 'bad', text: '打包没有通过', detail: 'App.tsx:3 bad' }] })
+})
+
+test('after the last failure the reason comes from the engineer', () => {
+  const r = run('failed', status('working', 3), version('error'), crash, ['done', { status: 'failed', reason: '修了 3 次仍有问题' }])
+  expect(describeRun(r).at(-1)).toMatchObject({ who: 'Alex', lines: [{ state: 'bad', text: '修了 3 次仍有问题' }] })
+})
+
+test('error of a run', () => {
+  expect(lastError(run('working', crash))).toBe('TypeError: x is undefined')
+  expect(lastError(run('working', status('working')))).toBeNull()
 })

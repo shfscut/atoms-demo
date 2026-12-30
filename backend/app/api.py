@@ -122,14 +122,23 @@ async def send_message(
     return StartedOut(project_id=project.id, run_id=run.id)
 
 
+@router.post("/projects/{project_id}/retry", status_code=201)
+async def retry(project_id: str, request: Request, db: Db, visitor: Visitor, manager: Manager) -> StartedOut:
+    project = await owned_project(db, visitor, project_id)
+    ip_hash = hash_ip(client_ip(request))
+    await check_limits(db, visitor.id, ip_hash)
+    run = await manager.retry(project.id, session_id=visitor.id, ip_hash=ip_hash)
+    return StartedOut(project_id=project.id, run_id=run.id)
+
+
 @router.get("/versions/{version_id}")
 async def get_version(version: VisibleVersion) -> VersionOut:
     return VersionOut.model_validate(version)
 
 
 @router.post("/versions/{version_id}/reports", status_code=204)
-async def report_version(version: VisibleVersion, report: Report, manager: Manager) -> None:
-    await manager.report(version.id, report)
+async def report_version(version: VisibleVersion, report: Report, request: Request, manager: Manager) -> None:
+    await manager.report(version.id, report, ip_hash=hash_ip(client_ip(request)))
 
 
 @router.post("/runs/{run_id}/stop", status_code=204)

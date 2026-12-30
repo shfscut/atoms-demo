@@ -7,8 +7,10 @@ import { Preview } from '@/components/Preview'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { VersionRail } from '@/components/VersionRail'
+import { api, ApiError } from '@/lib/api'
 import { chooseVersion } from '@/lib/project'
 import { navigate } from '@/lib/route'
+import { lastError, MAX_REPAIRS } from '@/lib/steps'
 import { useRun } from '@/lib/useRun'
 import { useVersion } from '@/lib/useVersion'
 import type { Project, Run } from '@/lib/types'
@@ -17,8 +19,12 @@ import { cn } from '@/lib/utils'
 const TONE = { ok: 'bg-ok-soft text-ok', bad: 'bg-bad-soft text-bad', run: 'bg-run-soft text-run' }
 
 function badge(project: Project, run?: Run): [keyof typeof TONE, string] | null {
+  if (run && run.repair_count > 0 && run.status !== 'verifying') return ['run', `正在修复 ${run.repair_count}/${MAX_REPAIRS}`]
   if (run) return ['run', { queued: '排队中', working: '正在开发', building: '正在打包', verifying: '正在验证' }[run.status as 'queued']]
+  const last = project.runs.at(-1)
+  if (last?.status === 'failed' && lastError(last)) return ['bad', '修复未成功']
   const version = chooseVersion(project)
+  if (last?.status === 'succeeded' && lastError(last)) return ['ok', '已自动修复']
   if (version?.status === 'ok') return ['ok', '运行正常']
   if (version?.status === 'unverified') return ['run', '未能验证']
   return project.runs.length ? ['bad', '没有可用版本'] : null
@@ -29,7 +35,14 @@ export function Workspace({ projectId }: { projectId: string }) {
   const shown = project ? chooseVersion(project) : null
   const loaded = useVersion(shown?.id)
   const [tab, setTab] = useState<'app' | 'doc' | 'code'>('app')
+  const [notice, setNotice] = useState('')
   const [side, setSide] = useState<'chat' | 'app'>('chat') // Small screens show one side at a time.
+
+  async function act(request: Promise<unknown>) {
+    setNotice('')
+    await request.catch((e: ApiError) => setNotice(e.message))
+    await refresh()
+  }
 
   if (!project) {
     if (!error) return <main className="grid h-dvh place-content-center text-muted-foreground">正在加载…</main>
@@ -64,7 +77,7 @@ export function Workspace({ projectId }: { projectId: string }) {
       </header>
       <div className="grid min-h-0 flex-1 md:grid-cols-[minmax(300px,380px)_1fr]">
         <div className={cn('min-h-0', side !== 'chat' && 'max-md:hidden')}>
-          <Chat runs={project.runs}>
+          <Chat runs={project.runs} onRetry={() => act(api.retry(project.id))}>
             <Composer project={project} run={run} refresh={refresh} />
           </Chat>
         </div>
@@ -76,11 +89,12 @@ export function Workspace({ projectId }: { projectId: string }) {
               <TabsTrigger value="code">代码</TabsTrigger>
             </TabsList>
           </Tabs>
+          {notice && <p role="alert" className="mx-4 mb-2 rounded-lg bg-bad-soft px-3 py-2 text-bad">{notice}</p>}
           <VersionRail versions={project.versions} shownId={shown?.id} />
           <div className="relative mx-4 mb-4 min-h-0 flex-1 overflow-hidden rounded-xl border bg-white">
             {/* The app stays mounted behind the other tabs so that it keeps running. */}
             <div className={cn('h-full', tab !== 'app' && 'hidden')}>
-              <Preview project={project} loaded={loaded} refresh={refresh} />
+              <Preview project={project} loaded={loaded} onReport={(id, report) => act(api.report(id, report))} />
             </div>
             {tab !== 'app' &&
               (loaded.detail ? (

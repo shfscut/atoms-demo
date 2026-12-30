@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import events
 from app.main import create_app
-from app.models import Run, RunStatus
+from app.models import Project, Run, RunStatus
 from app.runs.manager import RunManager
 from tests.helpers import APP, FakeAlex, fake_build, until
 
@@ -151,7 +151,8 @@ async def test_message_edits_the_project(clients, manager):
     await mine.post(f"/api/versions/{version_id}/reports", json={"result": "ok"})
     await until(run_id, RunStatus.succeeded)
     assert (await other.post(url, json={"content": "加一个按钮"})).status_code == 404
-    assert (await mine.post(url, json={"content": "  "})).status_code == 422
+    empty = await mine.post(url, json={"content": "  "})
+    assert (empty.status_code, empty.json()["error"]["message"]) == (422, "请输入 1 到 2000 字的需求")
 
     response = await mine.post(url, json={"content": "加一个按钮"})
     assert response.status_code == 201
@@ -189,3 +190,53 @@ async def test_project_state_and_events_are_from_the_same_moment(clients, manage
     assert stopped
     assert run["status"] == "verifying"
     assert "done" not in [e["type"] for e in run["events"]]
+
+
+CRASH = {"result": "error", "error": {"kind": "runtime", "name": "TypeError", "message": "x", "stack": ""}}
+
+
+async def finished_project(client):
+    project_id, run_id, version_id = await generate(client)
+    await client.post(f"/api/versions/{version_id}/reports", json={"result": "ok"})
+    await until(run_id, RunStatus.succeeded)
+    return project_id, version_id
+
+
+async def test_retry(clients):
+    mine, other = clients
+    project_id, run_id, version_id = await generate(mine)
+    url = f"/api/projects/{project_id}/retry"
+    await mine.post(f"/api/versions/{version_id}/reports", json=CRASH)
+    await until(run_id, RunStatus.failed)  # The fake Alex never changes anything.
+    assert (await other.post(url)).status_code == 404
+    before = (await mine.get("/api/projects")).json()["remaining"]
+    response = await mine.post(url)
+    assert response.status_code == 201
+    await until(response.json()["run_id"], RunStatus.failed)
+    assert (await mine.get("/api/projects")).json()["remaining"] == before - 1
+
+
+async def test_retry_without_a_failure(clients):
+    mine, _ = clients
+    project_id, _ = await finished_project(mine)
+    response = await mine.post(f"/api/projects/{project_id}/retry")
+    assert (response.status_code, response.json()["error"]["code"]) == (409, "nothing_to_retry")
+
+
+async def test_auto_repair_limit_reached(clients, settings):
+    mine, _ = clients
+    project_id, version_id = await finished_project(mine)
+    settings.auto_repairs_per_session = 0
+    response = await mine.post(f"/api/versions/{version_id}/reports", json=CRASH)
+    assert (response.status_code, response.json()["error"]["code"]) == (429, "limit")
+    assert len((await mine.get(f"/api/projects/{project_id}")).json()["runs"]) == 1
+
+
+async def test_visitors_cannot_start_repairs_on_examples(clients, db):
+    mine, other = clients
+    project_id, version_id = await finished_project(mine)
+    project = await db.get(Project, project_id)
+    project.is_example = True
+    await db.commit()
+    assert (await other.post(f"/api/versions/{version_id}/reports", json=CRASH)).status_code == 204
+    assert len((await mine.get(f"/api/projects/{project_id}")).json()["runs"]) == 1

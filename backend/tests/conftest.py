@@ -3,6 +3,7 @@ import os
 ADMIN_URL = "postgresql://atoms:atoms@127.0.0.1:5433/atoms"
 os.environ["DATABASE_URL"] = "postgresql+asyncpg://atoms:atoms@127.0.0.1:5433/atoms_test"
 os.environ["IP_SALT"] = "test"
+os.environ |= {"RUNS_PER_SESSION": "10", "RUNS_PER_IP": "30", "AUTO_REPAIRS_PER_SESSION": "20", "SITE_COST_CNY": "20"}
 
 import asyncpg  # noqa: E402
 import pytest  # noqa: E402

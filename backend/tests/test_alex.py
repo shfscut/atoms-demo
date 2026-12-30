@@ -160,6 +160,12 @@ async def test_repair_prompt_contains_context(run):
     assert "不要删减已有功能" in sent
 
 
+async def test_repair_prompt_mentions_the_request(run):
+    model = fake(AIMessage("好"))
+    await run(task("repair", "做一个番茄钟", {}, error="缺少 /src/App.tsx"), model)
+    assert "做一个番茄钟" in text_of(model.seen[0])
+
+
 async def test_steps_appear_while_the_file_is_being_written(monkeypatch):
     steps, seen_midway = [], []
 
