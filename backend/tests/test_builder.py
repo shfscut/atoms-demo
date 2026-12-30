@@ -73,3 +73,13 @@ async def test_rejects_too_many_files(no_node):
 async def test_rejects_too_large(no_node):
     result = await builder.build({"/src/App.tsx": APP, "/src/big.ts": "x" * 500_001})
     assert not result.ok and "500 KB" in result.error
+
+
+async def test_break_app():
+    source = "import { useState } from 'react'\nexport default function App() { useState(0); return null }"
+    files = {"/src/App.tsx": source, "/src/b.ts": "1", "/SPEC.md": "x"}
+    broken = await builder.break_app(files, "hook")
+    assert broken["/src/App.tsx"] != source and "useState(0)" in broken["/src/App.tsx"]
+    assert {**broken, "/src/App.tsx": source} == files
+    assert (await builder.build(broken)).ok
+    assert await builder.break_app({"/src/App.tsx": "export default 1"}, "throw") is None

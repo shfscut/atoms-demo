@@ -40,6 +40,10 @@ async def fake_build(files):
     return BuildResult(ok=True, js=f"js:{code}", css="css")
 
 
+async def fake_break(files, strategy):
+    return files | {"/src/App.tsx": strategy}
+
+
 async def get(model, key):
     async with session_factory()() as db:
         return await db.get(model, key)

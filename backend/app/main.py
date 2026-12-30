@@ -6,10 +6,10 @@ from fastapi.responses import JSONResponse
 
 from app import api
 from app.agents.alex import run_alex
-from app.builder import build
+from app.builder import break_app, build
 from app.db import create_tables
 from app.limits import LimitReached
-from app.runs.manager import NothingToRetry, ProjectBusy, RunManager
+from app.runs.manager import CannotBreak, NothingToRetry, ProjectBusy, RunManager
 from app.session import NotFound
 
 
@@ -27,7 +27,7 @@ async def _lifespan(app: FastAPI):
 
 def create_app(manager: RunManager | None = None) -> FastAPI:
     app = FastAPI(title="Atoms Demo", lifespan=_lifespan)
-    app.state.manager = manager or RunManager(run_alex=run_alex, build=build)
+    app.state.manager = manager or RunManager(run_alex=run_alex, build=build, break_app=break_app)
     app.include_router(api.router)
 
     @app.exception_handler(NotFound)
@@ -37,6 +37,10 @@ def create_app(manager: RunManager | None = None) -> FastAPI:
     @app.exception_handler(ProjectBusy)
     async def busy(request: Request, error: ProjectBusy):
         return _error(409, "busy", "有任务正在进行，请等它完成或先停止")
+
+    @app.exception_handler(CannotBreak)
+    async def cannot_break(request: Request, error: CannotBreak):
+        return _error(409, "cannot_break", "这个应用暂时没法弄坏")
 
     @app.exception_handler(NothingToRetry)
     async def nothing_to_retry(request: Request, error: NothingToRetry):

@@ -9,12 +9,12 @@ from app import events
 from app.main import create_app
 from app.models import Project, Run, RunStatus
 from app.runs.manager import RunManager
-from tests.helpers import APP, FakeAlex, fake_build, until
+from tests.helpers import APP, FakeAlex, fake_break, fake_build, until
 
 
 @pytest_asyncio.fixture
 async def manager(db):
-    manager = RunManager(run_alex=FakeAlex(APP), build=fake_build)
+    manager = RunManager(run_alex=FakeAlex(APP), build=fake_build, break_app=fake_break)
     yield manager
     await manager.close()
 
@@ -240,3 +240,19 @@ async def test_visitors_cannot_start_repairs_on_examples(clients, db):
     await db.commit()
     assert (await other.post(f"/api/versions/{version_id}/reports", json=CRASH)).status_code == 204
     assert len((await mine.get(f"/api/projects/{project_id}")).json()["runs"]) == 1
+
+
+async def test_break(clients):
+    mine, other = clients
+    project_id, run_id, version_id = await generate(mine)
+    url = f"/api/projects/{project_id}/break"
+    await mine.post(f"/api/runs/{run_id}/stop")
+    response = await mine.post(url)
+    assert (response.status_code, response.json()["error"]["code"]) == (409, "cannot_break")
+
+    project_id, _ = await finished_project(mine)
+    url = f"/api/projects/{project_id}/break"
+    assert (await other.post(url)).status_code == 404
+    response = await mine.post(url)
+    assert response.status_code == 201
+    await until(response.json()["run_id"], RunStatus.verifying)

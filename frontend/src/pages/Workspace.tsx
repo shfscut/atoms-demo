@@ -35,6 +35,7 @@ export function Workspace({ projectId }: { projectId: string }) {
   const shown = project ? chooseVersion(project) : null
   const loaded = useVersion(shown?.id)
   const [tab, setTab] = useState<'app' | 'doc' | 'code'>('app')
+  const [breaking, setBreaking] = useState(false)
   const [notice, setNotice] = useState('')
   const [side, setSide] = useState<'chat' | 'app'>('chat') // Small screens show one side at a time.
 
@@ -82,13 +83,29 @@ export function Workspace({ projectId }: { projectId: string }) {
           </Chat>
         </div>
         <main className={cn('flex min-h-0 min-w-0 flex-col', side !== 'app' && 'max-md:hidden')}>
-          <Tabs value={tab} onValueChange={v => setTab(v as typeof tab)} className="px-4 py-2.5">
-            <TabsList>
-              <TabsTrigger value="app">预览</TabsTrigger>
-              <TabsTrigger value="doc">文档</TabsTrigger>
-              <TabsTrigger value="code">代码</TabsTrigger>
-            </TabsList>
-          </Tabs>
+          <div className="flex items-center justify-between px-4 py-2.5">
+            <Tabs value={tab} onValueChange={v => setTab(v as typeof tab)}>
+              <TabsList>
+                <TabsTrigger value="app">预览</TabsTrigger>
+                <TabsTrigger value="doc">文档</TabsTrigger>
+                <TabsTrigger value="code">代码</TabsTrigger>
+              </TabsList>
+            </Tabs>
+            <Button
+              variant="outline"
+              className="border-bad/40 text-bad hover:bg-bad-soft hover:text-bad"
+              title="故意改坏代码，看它怎么发现并修好"
+              disabled={breaking || Boolean(run) || shown?.status !== 'ok' || project.remaining === 0}
+              onClick={async () => {
+                setTab('app')
+                setBreaking(true)
+                await act(api.break(project.id))
+                setBreaking(false)
+              }}
+            >
+              💥 弄坏它
+            </Button>
+          </div>
           {notice && <p role="alert" className="mx-4 mb-2 rounded-lg bg-bad-soft px-3 py-2 text-bad">{notice}</p>}
           <VersionRail versions={project.versions} shownId={shown?.id} />
           <div className="relative mx-4 mb-4 min-h-0 flex-1 overflow-hidden rounded-xl border bg-white">

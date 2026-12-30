@@ -22,7 +22,8 @@ export function lastError(run: Run): string | null {
 export function describeRun(run: Run): Block[] {
   const blocks: Block[] = []
   const block = () => {
-    if (blocks.at(-1)?.who !== 'Alex') blocks.push({ who: 'Alex', note: '工程师', lines: [] })
+    if (!blocks.length && run.kind === 'break') blocks.push({ who: '演示', note: '人为破坏', lines: [] })
+    else if (!blocks.length || blocks.at(-1)!.who === '浏览器') blocks.push({ who: 'Alex', note: '工程师', lines: [] })
     return blocks.at(-1)!
   }
   const add = (state: Line['state'], text: string, code?: string) => {
@@ -45,8 +46,10 @@ export function describeRun(run: Run): Block[] {
       else if (action === 'build') add('ok', '检查代码')
       else if (FILE_ACTIONS[action]) add('ok', FILE_ACTIONS[action], fileName(path))
     } else if (event.type === 'version') {
-      const { number, status } = event.data
-      if (status === 'pending') add('ok', '打包通过')
+      const { number, status, source } = event.data
+      if (source === 'break' && status === 'pending') add('ok', `故意改坏代码，生成版本 ${number}`)
+      else if (source === 'break' && status === 'ok') add('ok', `版本 ${number} 没有崩溃，换一种方式`)
+      else if (status === 'pending') add('ok', '打包通过')
       else if (status === 'ok') add('ok', `运行正常，已生成版本 ${number}`)
       else if (status === 'unverified') add('bad', `未能验证版本 ${number} 是否正常`)
     } else if (event.type === 'message') {

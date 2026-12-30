@@ -4,7 +4,7 @@ import asyncio
 import logging
 import time
 from collections import defaultdict
-from collections.abc import Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Annotated, Literal
@@ -40,7 +40,7 @@ from app.runs.rules import MAX_REPAIRS, after_failure, has_changes, initial_repa
 log = logging.getLogger(__name__)
 
 SPEC = "/SPEC.md"
-USER_MESSAGES = {RunKind.repair: "", RunKind.retry: "再试一次"}  # Other runs start with the user's own words.
+USER_MESSAGES = {RunKind.repair: "", RunKind.break_: "", RunKind.retry: "再试一次"}  # Others use the prompt.
 
 
 class ProjectBusy(Exception):
@@ -48,6 +48,10 @@ class ProjectBusy(Exception):
 
 
 class NothingToRetry(Exception):
+    pass
+
+
+class CannotBreak(Exception):
     pass
 
 
@@ -106,6 +110,7 @@ class RunManager:
         self,
         run_alex: Callable[..., Awaitable[AlexResult]],
         build: Callable[[Files], Awaitable[BuildResult]],
+        break_app: Callable[[Files, str], Awaitable[Files | None]] | None = None,
         run_emma=None,
         verify_timeout: float = 60,
         work_timeout: float = 600,
@@ -113,6 +118,7 @@ class RunManager:
     ):
         self._run_alex = run_alex
         self._build = build
+        self._break_app = break_app
         self._run_emma = run_emma
         self._verify_timeout = verify_timeout
         self._work_timeout = work_timeout
@@ -169,6 +175,29 @@ class RunManager:
             last_error=last.last_error,
             app_data=last.app_data,
         )
+
+    async def start_break(self, project_id: str, *, session_id: str, ip_hash: str) -> Run:
+        """Damages the current version on purpose, to show how the crash is found and repaired."""
+        async with session_factory()() as db:
+            if await db.scalar(select(Run.id).where(Run.project_id == project_id, Run.status.in_(ACTIVE))):
+                raise ProjectBusy
+            project = await db.get(Project, project_id)
+            version = project.current_version_id and await db.get(Version, project.current_version_id)
+        if not version or not [s async for s in self._broken_files(version.files)]:
+            raise CannotBreak
+        return await self.start(
+            project_id,
+            RunKind.break_,
+            session_id=session_id,
+            ip_hash=ip_hash,
+            base_version_id=version.id,
+            last_files=version.files,
+        )
+
+    async def _broken_files(self, files: Files) -> AsyncIterator[Files]:
+        for strategy in ("hook", "throw"):
+            if broken := await self._break_app(files, strategy):
+                yield broken
 
     async def report(self, version_id: str, report: Report, ip_hash: str = "") -> None:
         """Handles what the browser reported. Late, repeated and unknown reports are ignored."""
@@ -280,6 +309,10 @@ class RunManager:
         elif run.kind in (RunKind.repair, RunKind.retry):
             job.files, job.base_version_id = run.last_files, run.base_version_id
             await self._next_attempt(job, ErrorInfo(**run.last_error), run.app_data)
+        elif run.kind == RunKind.break_:
+            job.source, job.base_version_id = VersionSource.break_, run.base_version_id
+            if not await self._break(job, run.last_files):
+                return
 
         while True:
             built = await self._develop(job)
@@ -304,6 +337,31 @@ class RunManager:
             job.reply = f"{job.reply}\n\n已修复，请重试刚才的操作。".strip()
         await self._say(job, "alex", job.reply)
 
+    async def _break(self, job: _Job, files: Files) -> bool:
+        """Runs a damaged version until one crashes. Returns False if the run is already over."""
+        base = job.base_version_id
+        async for broken in self._broken_files(files):
+            job.files, job.base_version_id = broken, base
+            built = await self._develop(job, write=False)
+            if not built.ok:
+                continue
+            report = await self._verify(job, built)
+            if report.result == "error":
+                await self._next_attempt(job, report.error or ErrorInfo(kind="runtime"), report.app_data)
+                return True
+            if report.result == "no_signal":
+                await self._finish(job.run_id, RunStatus.unverified)
+                return False
+        raise _Failed("这个应用暂时没法弄坏" + await self._still_current(job))
+
+    async def _still_current(self, job: _Job) -> str:
+        async with session_factory()() as db:
+            number = await db.scalar(
+                select(Version.number).join(Project, Project.current_version_id == Version.id)
+                .where(Project.id == job.project_id)
+            )
+        return f"，当前仍是版本 {number}" if number else ""
+
     async def _next_attempt(self, job: _Job, error: ErrorInfo, app_data: str | None) -> None:
         """Records the error and prepares its repair, or ends the run if there have been too many."""
         async with session_factory()() as db:
@@ -312,11 +370,9 @@ class RunManager:
             data = {"kind": error.kind, "name": error.name, "message": error.message}
             event = await events.add(db, job.run_id, "error", data)
             await db.commit()
-            project = await db.get(Project, job.project_id)
-            current = project.current_version_id and await db.get(Version, project.current_version_id)
         events.publish(event)
         if after_failure(job.repair_count) == "fail":
-            raise _Failed(f"修了 {MAX_REPAIRS} 次仍有问题" + (f"，当前仍是版本 {current.number}" if current else ""))
+            raise _Failed(f"修了 {MAX_REPAIRS} 次仍有问题" + await self._still_current(job))
         job.repair_count += 1
         job.source, job.error, job.app_data = VersionSource.repair, error, app_data
 
@@ -337,17 +393,18 @@ class RunManager:
             await db.execute(update(Run).where(Run.id == job.run_id).values(base_version_id=job.base_version_id))
             await db.commit()
 
-    async def _develop(self, job: _Job) -> BuildResult | None:
+    async def _develop(self, job: _Job, write: bool = True) -> BuildResult | None:
         """Writes and builds the code. Returns None if nothing changed, as when the user asked a question."""
         async with self._slots:
             started = time.monotonic()
             try:
                 async with asyncio.timeout(job.work_left):
-                    await self._set_status(job, RunStatus.working)
-                    before = job.files
-                    await self._write_code(job)
-                    if job.source != VersionSource.generate and not has_changes(before, job.files):
-                        return None
+                    if write:
+                        await self._set_status(job, RunStatus.working)
+                        before = job.files
+                        await self._write_code(job)
+                        if job.source != VersionSource.generate and not has_changes(before, job.files):
+                            return None
                     await self._set_status(job, RunStatus.building, last_files=job.files)
                     return await self._build(job.files)
             except TimeoutError as error:
@@ -427,6 +484,8 @@ class RunManager:
 
     async def _make_current(self, db: AsyncSession, version_id: str) -> None:
         version = await db.get(Version, version_id)
+        if version.source == VersionSource.break_:
+            return
         project = await db.get(Project, version.project_id)
         current = await db.get(Version, project.current_version_id) if project.current_version_id else None
         if current is None or current.number < version.number:

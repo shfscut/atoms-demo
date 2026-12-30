@@ -74,3 +74,17 @@ test('error of a run', () => {
   expect(lastError(run('working', crash))).toBe('TypeError: x is undefined')
   expect(lastError(run('working', status('working')))).toBeNull()
 })
+
+test('breaking the app is shown as done on purpose, not by the engineer', () => {
+  const broken = (value: string): [string, object] => ['version', { id: 'v', number: 2, source: 'break', status: value }]
+  const r = { ...run('verifying', status('queued'), status('building'), broken('pending'), status('verifying'), broken('ok'), status('building')), kind: 'break' as const }
+  expect(describeRun(r)).toEqual([{
+    who: '演示', note: '人为破坏', lines: [
+      { state: 'ok', text: '故意改坏代码，生成版本 2' },
+      { state: 'ok', text: '版本 2 没有崩溃，换一种方式' },
+      { state: 'run', text: '正在浏览器里试运行' },
+    ],
+  }])
+  const crashed = { ...run('working', broken('pending'), broken('error'), crash, status('working', 1)), kind: 'break' as const }
+  expect(describeRun(crashed).map(b => b.who)).toEqual(['演示', '浏览器', 'Alex'])
+})

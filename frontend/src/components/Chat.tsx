@@ -1,14 +1,14 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { describeRun, lastError, type Line } from '@/lib/steps'
-import type { Run } from '@/lib/types'
+import type { Run, RunKind } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
 const MARK = { ok: '✓', run: '●', bad: '!' }
 const COLOR = { ok: 'text-ok', run: 'text-run animate-pulse', bad: 'text-bad' }
 
 // A retry carries the original request along, but that is not what the visitor said.
-const said = (run: Run) => (run.kind === 'retry' ? '再试一次' : run.prompt)
+const said = (run: Run) => ({ retry: '再试一次', break: '💥 弄坏它' } as Partial<Record<RunKind, string>>)[run.kind] ?? run.prompt
 
 function Step({ line }: { line: Line }) {
   return (

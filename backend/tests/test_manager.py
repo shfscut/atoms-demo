@@ -7,7 +7,7 @@ from sqlalchemy import func, select
 from app.agents.llm import ModelUnavailable
 from app.db import session_factory
 from app.models import ErrorInfo, Message, Project, Run, RunKind, RunStatus, Version, VersionSource, VersionStatus, add_version
-from app.runs.manager import ProjectBusy, Report, RunManager
+from app.runs.manager import CannotBreak, ProjectBusy, Report, RunManager
 from tests.helpers import APP, FINISHED, FakeAlex, current_of, events_of, fake_build, get, starter, until, versions_of
 
 OK = Report(result="ok")
@@ -479,3 +479,85 @@ async def test_retry_starts_from_the_last_failure(make, project):
     await manager.report(fixed, OK)
     done = await until(retry.id, *FINISHED)
     assert (done.kind, done.status, done.repair_count) == ("retry", RunStatus.succeeded, 1)
+
+
+def breaker(hook="HOOK", throw="THROW"):
+    async def break_app(files, strategy):
+        code = {"hook": hook, "throw": throw}[strategy]
+        return files | app(code) if code else None
+
+    return break_app
+
+
+async def start_break(manager, project):
+    return await manager.start_break(project.id, session_id=project.session_id, ip_hash="ip")
+
+
+async def test_break_creates_marked_version(make, project, db):
+    manager = make(APP, NEW, break_app=breaker())
+    first = await generated(manager, project)
+    run = await start_break(manager, project)
+    broken = await verifying(run)
+    assert len(manager.alex.tasks) == 1
+    version = await get(Version, broken)
+    assert (version.source, version.files, version.base_version_id) == ("break", app("HOOK"), first)
+
+    await manager.report(broken, crash("useState is not defined", "ReferenceError"))
+    fixed = await next_version(run, broken)
+    assert await current_of(project.id) == first
+    await manager.report(fixed, OK)
+    done = await until(run.id, *FINISHED)
+    assert (done.kind, done.status, done.repair_count) == ("break", RunStatus.succeeded, 1)
+    assert [v.source for v in await versions_of(project.id)] == ["generate", "break", "repair"]
+    assert await current_of(project.id) == fixed
+
+
+async def test_alex_is_not_told(make, project, db):
+    manager = make(APP, NEW, break_app=breaker())
+    await generated(manager, project)
+    run = await start_break(manager, project)
+    broken = await verifying(run)
+    await manager.report(broken, crash())
+    await manager.report(await next_version(run, broken), OK)
+    await until(run.id, RunStatus.succeeded)
+    run = await starter(manager, project)(RunKind.edit, "加一个按钮")
+    await until(run.id, *FINISHED)
+    for task in manager.alex.tasks:
+        assert not any(word in repr(task) for word in ("弄坏", "人为", "故意", "break"))
+
+
+async def test_break_falls_back_to_throw(make, project):
+    manager = make(APP, NEW, break_app=breaker())
+    first = await generated(manager, project)
+    run = await start_break(manager, project)
+    hook = await verifying(run)
+    await manager.report(hook, OK)
+    throw = await next_version(run, hook)
+    assert await current_of(project.id) == first
+    assert (await get(Version, throw)).files == app("THROW")
+    assert (await get(Version, throw)).base_version_id == first
+    await manager.report(throw, OK)
+    done = await until(run.id, *FINISHED)
+    assert (done.status, done.end_reason) == (RunStatus.failed, "这个应用暂时没法弄坏，当前仍是版本 1")
+    assert await current_of(project.id) == first
+
+
+async def test_break_only_when_ok(make, project):
+    manager = make(break_app=breaker())
+    with pytest.raises(CannotBreak):
+        await start_break(manager, project)
+    run = await starter(manager, project)()
+    version_id = await verifying(run)
+    with pytest.raises(ProjectBusy):
+        await start_break(manager, project)
+    await manager.report(version_id, OK)
+    await until(run.id, RunStatus.succeeded)
+    await start_break(manager, project)
+
+
+async def test_break_without_a_usable_strategy(make, project):
+    manager = make(break_app=breaker(None, None))
+    await generated(manager, project)
+    with pytest.raises(CannotBreak):
+        await start_break(manager, project)
+    assert len(await runs_of(project.id)) == 1

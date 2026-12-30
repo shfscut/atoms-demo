@@ -34,6 +34,8 @@ export const api = {
     request<{ project_id: string; run_id: string }>('POST', `/projects/${projectId}/messages`, { content }),
   retry: (projectId: string) =>
     request<{ project_id: string; run_id: string }>('POST', `/projects/${projectId}/retry`),
+  break: (projectId: string) =>
+    request<{ project_id: string; run_id: string }>('POST', `/projects/${projectId}/break`),
   version: (id: string) => request<VersionDetail>('GET', `/versions/${id}`),
   report: (versionId: string, report: Report) => request<void>('POST', `/versions/${versionId}/reports`, report),
   stop: (runId: string) => request<void>('POST', `/runs/${runId}/stop`),
