@@ -13,7 +13,18 @@ from app.db import get_db
 from app.limits import check_limits, client_ip, hash_ip, remaining
 from app.models import Project, Run, RunEvent, RunKind, Session, Version
 from app.runs.manager import Report, RunManager
-from app.schemas import EventOut, HomeOut, ProjectOut, ProjectSummary, PromptIn, RunOut, StartedOut, VersionOut, VersionSummary
+from app.schemas import (
+    EventOut,
+    HomeOut,
+    MessageIn,
+    ProjectOut,
+    ProjectSummary,
+    PromptIn,
+    RunOut,
+    StartedOut,
+    VersionOut,
+    VersionSummary,
+)
 from app.session import NotFound, current_session, owned_project
 
 router = APIRouter(prefix="/api")
@@ -75,6 +86,10 @@ async def create_project(body: PromptIn, request: Request, db: Db, visitor: Visi
 
 @router.get("/projects/{project_id}")
 async def get_project(project_id: str, db: Db, visitor: Visitor) -> ProjectOut:
+    # Read everything from one snapshot. The page continues from the last event it gets here, so a status older
+    # than that event would never be corrected.
+    await db.commit()
+    await db.connection(execution_options={"isolation_level": "REPEATABLE READ"})
     project = await owned_project(db, visitor, project_id)
     versions = await db.scalars(select(Version).where(Version.project_id == project.id).order_by(Version.number))
     runs = list(await db.scalars(select(Run).where(Run.project_id == project.id).order_by(Run.created_at)))
@@ -94,6 +109,17 @@ async def get_project(project_id: str, db: Db, visitor: Visitor) -> ProjectOut:
         ],
         remaining=await remaining(db, visitor.id),
     )
+
+
+@router.post("/projects/{project_id}/messages", status_code=201)
+async def send_message(
+    project_id: str, body: MessageIn, request: Request, db: Db, visitor: Visitor, manager: Manager
+) -> StartedOut:
+    project = await owned_project(db, visitor, project_id)
+    ip_hash = hash_ip(client_ip(request))
+    await check_limits(db, visitor.id, ip_hash)
+    run = await manager.start(project.id, RunKind.edit, prompt=body.content, session_id=visitor.id, ip_hash=ip_hash)
+    return StartedOut(project_id=project.id, run_id=run.id)
 
 
 @router.get("/versions/{version_id}")

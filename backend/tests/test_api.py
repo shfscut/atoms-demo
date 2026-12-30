@@ -3,6 +3,7 @@ import asyncio
 import httpx
 import pytest_asyncio
 from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import events
 from app.main import create_app
@@ -137,3 +138,54 @@ async def test_stream_heartbeat(clients, monkeypatch):
 
 async def test_healthz(clients):
     assert (await clients[0].get("/healthz")).json() == {"status": "ok"}
+
+
+async def test_message_edits_the_project(clients, manager):
+    mine, other = clients
+    project_id, run_id, version_id = await generate(mine)
+    url = f"/api/projects/{project_id}/messages"
+
+    busy = await mine.post(url, json={"content": "加一个按钮"})
+    assert (busy.status_code, busy.json()["error"]["code"]) == (409, "busy")
+
+    await mine.post(f"/api/versions/{version_id}/reports", json={"result": "ok"})
+    await until(run_id, RunStatus.succeeded)
+    assert (await other.post(url, json={"content": "加一个按钮"})).status_code == 404
+    assert (await mine.post(url, json={"content": "  "})).status_code == 422
+
+    response = await mine.post(url, json={"content": "加一个按钮"})
+    assert response.status_code == 201
+    await until(response.json()["run_id"], RunStatus.succeeded)
+    runs = (await mine.get(f"/api/projects/{project_id}")).json()["runs"]
+    assert [(r["kind"], r["prompt"]) for r in runs] == [("generate", "做一个贪吃蛇"), ("edit", "加一个按钮")]
+
+
+async def test_messages_count_towards_the_limit(clients, settings):
+    mine, _ = clients
+    settings.runs_per_session = 1
+    project_id, run_id, _ = await generate(mine)
+    await mine.post(f"/api/runs/{run_id}/stop")
+    response = await mine.post(f"/api/projects/{project_id}/messages", json={"content": "加一个按钮"})
+    assert (response.status_code, response.json()["error"]["code"]) == (429, "limit")
+
+
+async def test_project_state_and_events_are_from_the_same_moment(clients, manager, monkeypatch):
+    """Otherwise a page could load an old status with the event that changed it, and never catch up."""
+    mine, _ = clients
+    project_id, run_id, _ = await generate(mine)
+    original = AsyncSession.scalars
+    stopped = False
+
+    async def scalars(self, statement, *args, **kwargs):
+        nonlocal stopped
+        result = await original(self, statement, *args, **kwargs)
+        if not stopped and "FROM runs" in str(statement):
+            stopped = True
+            await manager.stop(run_id)
+        return result
+
+    monkeypatch.setattr(AsyncSession, "scalars", scalars)
+    [run] = (await mine.get(f"/api/projects/{project_id}")).json()["runs"]
+    assert stopped
+    assert run["status"] == "verifying"
+    assert "done" not in [e["type"] for e in run["events"]]

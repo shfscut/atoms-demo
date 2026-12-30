@@ -44,3 +44,14 @@ test('chooses which version to show', () => {
   expect(chooseVersion(project([ok, version(2, 'error')], 'v1'))?.id).toBe('v1')
   expect(chooseVersion(project([version(1, 'unverified'), version(2, 'ok')], 'v2'))?.id).toBe('v2')
 })
+
+test('stopping an edit goes back to the current version', () => {
+  const p = project([version(1, 'ok'), { ...version(2, 'unverified'), run_id: 'r1' }], 'v1')
+  for (const status of ['stopped', 'interrupted'] as const) {
+    p.runs[0].status = status
+    expect(chooseVersion(p)?.id).toBe('v1')
+    expect(chooseVersion({ ...p, current_version_id: null })?.id).toBe('v2')
+  }
+  p.runs[0].status = 'unverified'
+  expect(chooseVersion(p)?.id).toBe('v2')
+})

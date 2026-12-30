@@ -92,7 +92,7 @@ def _prompt(task: AlexTask) -> str:
         parts.append(f"需求文档：\n{task.spec}")
     if task.mode != "generate":
         parts.append("现有文件：\n" + "\n".join(sorted(task.files)))
-    if task.mode == "edit" and task.history:
+    if task.mode != "repair" and task.history:
         lines = (f"{role}: {content}" for role, content in task.history[-HISTORY_LIMIT:])
         parts.append("最近的对话：\n" + "\n".join(lines))
 

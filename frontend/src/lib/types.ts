@@ -1,3 +1,5 @@
+export const MAX_PROMPT = 2000
+
 export type RunStatus =
   | 'queued' | 'working' | 'building' | 'verifying'
   | 'succeeded' | 'failed' | 'unverified' | 'stopped' | 'interrupted'

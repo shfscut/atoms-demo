@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { Button } from '@/components/ui/button'
 import { api, ApiError } from '@/lib/api'
 import { navigate } from '@/lib/route'
-import type { Home as HomeData } from '@/lib/types'
+import { MAX_PROMPT, type Home as HomeData } from '@/lib/types'
 
 const IDEAS = [
   ['贪吃蛇', '做一个贪吃蛇小游戏：方向键控制，显示得分，撞墙或撞到自己就结束，可以重新开始。'],
@@ -10,7 +10,6 @@ const IDEAS = [
   ['待办清单', '做一个待办清单，可以按优先级筛选，刷新后数据还在。'],
   ['房贷计算器', '做一个房贷计算器，对比等额本息和等额本金。'],
 ]
-const MAX_PROMPT = 2000
 
 export function Home() {
   const [data, setData] = useState<HomeData | null>(null)

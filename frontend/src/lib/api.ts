@@ -30,6 +30,8 @@ export const api = {
   home: () => request<Home>('GET', '/projects'),
   createProject: (prompt: string) => request<{ project_id: string; run_id: string }>('POST', '/projects', { prompt }),
   project: (id: string) => request<Project>('GET', `/projects/${id}`),
+  sendMessage: (projectId: string, content: string) =>
+    request<{ project_id: string; run_id: string }>('POST', `/projects/${projectId}/messages`, { content }),
   version: (id: string) => request<VersionDetail>('GET', `/versions/${id}`),
   report: (versionId: string, report: Report) => request<void>('POST', `/versions/${versionId}/reports`, report),
   stop: (runId: string) => request<void>('POST', `/runs/${runId}/stop`),

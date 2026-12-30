@@ -28,11 +28,13 @@ export function applyEvent(project: Project, runId: string, event: RunEvent): Pr
 }
 
 /** The version the preview should show. */
-export function chooseVersion({ versions, current_version_id }: Project): Version | null {
+export function chooseVersion({ versions, runs, current_version_id }: Project): Version | null {
   const pending = versions.find(v => v.status === 'pending')
   if (pending) return pending
   const current = versions.find(v => v.id === current_version_id)
   const latest = versions.at(-1)
-  if (latest?.status === 'unverified' && latest.number > (current?.number ?? 0)) return latest
-  return current ?? null
+  if (latest?.status !== 'unverified') return current ?? null
+  if (!current) return latest
+  const abandoned = ['stopped', 'interrupted'].includes(runs.find(r => r.id === latest.run_id)?.status ?? '')
+  return latest.number > current.number && !abandoned ? latest : current
 }

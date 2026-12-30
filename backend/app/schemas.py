@@ -19,6 +19,10 @@ class PromptIn(BaseModel):
     prompt: Annotated[str, AfterValidator(_prompt)]
 
 
+class MessageIn(BaseModel):
+    content: Annotated[str, AfterValidator(_prompt)]
+
+
 class Out(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 

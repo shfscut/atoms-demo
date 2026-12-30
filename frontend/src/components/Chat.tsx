@@ -1,6 +1,4 @@
-import { useEffect, useRef } from 'react'
-import { Button } from '@/components/ui/button'
-import { isActive } from '@/lib/project'
+import { useEffect, useRef, type ReactNode } from 'react'
 import { describeRun, type Line } from '@/lib/steps'
 import type { Run } from '@/lib/types'
 import { cn } from '@/lib/utils'
@@ -19,9 +17,8 @@ function Step({ line }: { line: Line }) {
   )
 }
 
-export function Chat({ runs, onStop }: { runs: Run[]; onStop(run: Run): void }) {
+export function Chat({ runs, children }: { runs: Run[]; children: ReactNode }) {
   const log = useRef<HTMLDivElement>(null)
-  const active = runs.find(isActive)
   const size = runs.reduce((n, r) => n + 1 + r.events.length, 0)
   useEffect(() => {
     log.current?.scrollTo({ top: log.current.scrollHeight })
@@ -49,12 +46,7 @@ export function Chat({ runs, onStop }: { runs: Run[]; onStop(run: Run): void }) 
           </div>
         ))}
       </div>
-      {active && (
-        <div className="flex items-center gap-3 border-t p-3">
-          <span className="flex-1 text-[13px] text-muted-foreground">生成一般需要 1 到 4 分钟，可以离开这个页面</span>
-          <Button variant="outline" onClick={() => onStop(active)}>停止</Button>
-        </div>
-      )}
+      {children}
     </div>
   )
 }

@@ -15,7 +15,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import events
-from app.agents.alex import AlexResult, AlexTask
+from app.agents.alex import HISTORY_LIMIT, AlexResult, AlexTask
 from app.agents.llm import ModelUnavailable, Usage
 from app.builder import BuildResult, Files
 from app.db import session_factory
@@ -35,6 +35,7 @@ from app.models import (
     _cut,
     add_version,
 )
+from app.runs.rules import has_changes
 
 log = logging.getLogger(__name__)
 
@@ -64,6 +65,8 @@ class _Job:
     prompt: str
     source: VersionSource
     files: Files = field(default_factory=dict)
+    base_version_id: str | None = None
+    history: list[tuple[str, str]] = field(default_factory=list)
     repair_count: int = 0
     reply: str = ""
     work_left: float = 0
@@ -189,7 +192,13 @@ class RunManager:
             source=VersionSource.generate,
             work_left=self._work_timeout,
         )
+        if run.kind == RunKind.edit:
+            job.source = VersionSource.edit
+            await self._load_project(job)
         built = await self._develop(job)
+        if built is None:
+            await self._say(job, "alex", job.reply or "没有需要修改的地方。")
+            return
         if not built.ok:
             raise _Failed(built.error)
         report = await self._verify(job, built)
@@ -200,13 +209,34 @@ class RunManager:
         else:
             await self._say(job, "alex", job.reply)
 
-    async def _develop(self, job: _Job) -> BuildResult:
+    async def _load_project(self, job: _Job) -> None:
+        """Starts from the current version, or from the latest files if nothing has worked yet."""
+        async with session_factory()() as db:
+            project = await db.get(Project, job.project_id)
+            if project.current_version_id:
+                version = await db.get(Version, project.current_version_id)
+                job.files, job.base_version_id = version.files, version.id
+            else:
+                attempt = select(Run).where(Run.project_id == job.project_id, Run.last_files.is_not(None))
+                if last := await db.scalar(attempt.order_by(Run.created_at.desc()).limit(1)):
+                    job.files, job.base_version_id = last.last_files, last.candidate_version_id
+            earlier = select(Message).where(Message.project_id == job.project_id, Message.run_id.is_distinct_from(job.run_id))
+            messages = list(await db.scalars(earlier.order_by(Message.id.desc()).limit(HISTORY_LIMIT)))
+            job.history = [(m.role, m.content) for m in reversed(messages)]
+            await db.execute(update(Run).where(Run.id == job.run_id).values(base_version_id=job.base_version_id))
+            await db.commit()
+
+    async def _develop(self, job: _Job) -> BuildResult | None:
+        """Writes and builds the code. Returns None if an edit changed nothing, as when the user asked a question."""
         async with self._slots:
             started = time.monotonic()
             try:
                 async with asyncio.timeout(job.work_left):
                     await self._set_status(job, RunStatus.working)
+                    before = job.files
                     await self._write_code(job)
+                    if job.source == VersionSource.edit and not has_changes(before, job.files):
+                        return None
                     await self._set_status(job, RunStatus.building, last_files=job.files)
                     return await self._build(job.files)
             except TimeoutError as error:
@@ -220,7 +250,8 @@ class RunManager:
 
         spec = job.files.get(SPEC)
         source = {path: code for path, code in job.files.items() if path != SPEC}
-        task = AlexTask(mode="generate", prompt=job.prompt, files=source, spec=spec)
+        mode = "edit" if source else "generate"
+        task = AlexTask(mode=mode, prompt=job.prompt, files=source, spec=spec, history=job.history)
         result = await self._run_alex(task, on_step, lambda model, usage: self._spend(job.run_id, model, usage))
         job.files = result.files | ({SPEC: spec} if spec else {})
         job.reply = result.reply
@@ -229,7 +260,14 @@ class RunManager:
         """Creates the version and waits for the browser to run it."""
         async with session_factory()() as db:
             version = await add_version(
-                db, job.project_id, job.source, files=job.files, js=built.js, css=built.css, run_id=job.run_id
+                db,
+                job.project_id,
+                job.source,
+                base_version_id=job.base_version_id,
+                files=job.files,
+                js=built.js,
+                css=built.css,
+                run_id=job.run_id,
             )
             event = await events.add(db, job.run_id, "version", _version_event(version))
             verdict = self._verdicts[version.id] = asyncio.get_running_loop().create_future()

@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
-import { api, ApiError } from '@/lib/api'
+import { api } from '@/lib/api'
 import { loadAppData, saveAppData } from '@/lib/appData'
 import { chooseVersion, isActive } from '@/lib/project'
 import type { AppError, Project, Report, VersionDetail } from '@/lib/types'
+import type { useVersion } from '@/lib/useVersion'
 import { buildSrcdoc, SANDBOX } from '@/preview/srcdoc'
 import { createVerifier } from '@/preview/verifier'
 
@@ -88,32 +89,20 @@ function Cover({ busy, title, children }: { busy?: boolean; title: string; child
   )
 }
 
-export function Preview({ project, refresh }: { project: Project; refresh(): Promise<void> }) {
+interface PreviewProps {
+  project: Project
+  loaded: ReturnType<typeof useVersion>
+  refresh(): Promise<void>
+}
+
+export function Preview({ project, loaded, refresh }: PreviewProps) {
   const version = chooseVersion(project)
   const run = project.runs.find(isActive)
   const lastRun = project.runs.at(-1)
   const id = version?.id
-  const [detail, setDetail] = useState<VersionDetail | null>(null)
-  const [error, setError] = useState('')
-  const [attempt, setAttempt] = useState(0)
+  const { detail, error, attempt, reload } = loaded
   const [allowed, setAllowed] = useState<string | null>(null) // The version the visitor or a live run started.
   const [checking, setChecking] = useState(false)
-
-  useEffect(() => {
-    if (!id) return
-    let stale = false
-    api.version(id).then(
-      v => {
-        if (stale) return
-        setError('')
-        setDetail(v)
-      },
-      (e: ApiError) => !stale && setError(e.message),
-    )
-    return () => {
-      stale = true
-    }
-  }, [id, attempt])
 
   const onReport = useCallback(
     async (report: Report) => {
@@ -131,37 +120,36 @@ export function Preview({ project, refresh }: { project: Project; refresh(): Pro
 
   const frozeBefore = id !== undefined && allowed !== id && sessionStorage.getItem(startingKey(id)) !== null
   const mayRun = version && (allowed === id || (version.status !== 'unverified' && !frozeBefore))
-  const ready = detail && detail.id === id
   useEffect(() => {
-    if (!mayRun || !ready || !id) return
+    if (!mayRun || !detail || !id) return
     setAllowed(id)
     sessionStorage.setItem(startingKey(id), '1')
-  }, [mayRun, ready, id])
+  }, [mayRun, detail, id])
 
   const start = () => {
     if (!id) return
     sessionStorage.removeItem(startingKey(id))
     setAllowed(id)
     setChecking(version?.status === 'unverified')
-    setAttempt(n => n + 1)
+    reload()
   }
 
   let cover: ReactNode = null
   if (!version) {
     if (run) cover = <Cover busy title={run.status === 'queued' ? '正在排队' : 'Alex 正在写代码'}>一般需要 1 到 4 分钟，写好后会自动在这里运行。</Cover>
-    else if (lastRun) cover = <Cover title="这次没有生成成功">{lastRun.end_reason ?? '可以回到首页重新开始。'}</Cover>
+    else if (lastRun) cover = <Cover title="这次没有生成成功">{lastRun.end_reason ?? '可以在对话里重新提出要求。'}</Cover>
   } else if (error) {
     cover = <Cover title="应用没有加载出来"><p className="mb-3">{error}</p><Button variant="outline" onClick={start}>重新加载</Button></Cover>
   } else if (!mayRun) {
     cover = <Cover title="这个版本还没有验证过"><p className="mb-3">上次没有等到它正常运行。它可能会让页面变慢。</p><Button onClick={start}>运行这个版本</Button></Cover>
   } else if (version.status === 'pending' || checking) {
     cover = <Cover busy title="正在验证">应用已经打开，正在确认它不会崩溃。</Cover>
-  } else if (!ready) {
+  } else if (!detail) {
     cover = <Cover busy title="正在加载应用" />
   }
 
   return (
-    <div className="relative mx-4 mb-4 flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border bg-white">
+    <div className="flex h-full flex-col">
       {version?.status === 'unverified' && mayRun && !checking && (
         <div className="flex items-center gap-3 border-b bg-run-soft px-4 py-2">
           <span className="flex-1">未能验证这个版本是否正常。</span>
@@ -169,7 +157,7 @@ export function Preview({ project, refresh }: { project: Project; refresh(): Pro
         </div>
       )}
       <div className="relative min-h-0 flex-1">
-        {mayRun && ready && <AppFrame key={`${id}-${attempt}`} projectId={project.id} version={detail} onReport={onReport} />}
+        {mayRun && detail && <AppFrame key={`${id}-${attempt}`} projectId={project.id} version={detail} onReport={onReport} />}
         {cover}
       </div>
     </div>

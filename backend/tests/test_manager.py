@@ -216,3 +216,95 @@ async def test_queue(make, project, db):
     release.set()
     await until(run1.id, RunStatus.verifying)
     await until(run2.id, RunStatus.verifying)
+
+
+NEW = {"/src/App.tsx": "export default () => 1"}
+
+
+async def generated(manager, project):
+    """Runs a first generation to a verified version and returns its id."""
+    run = await starter(manager, project)()
+    version_id = await verifying(run)
+    await manager.report(version_id, OK)
+    await until(run.id, RunStatus.succeeded)
+    return version_id
+
+
+async def test_edit_starts_from_current_version(make, project, db):
+    manager = make(APP, NEW)
+    first = await generated(manager, project)
+    db.add_all(Message(project_id=project.id, role="user", content=f"旧消息{i}") for i in range(12))
+    await db.commit()
+
+    run = await starter(manager, project)(RunKind.edit, "加一个按钮")
+    second = await verifying(run)
+    task = manager.alex.tasks[1]
+    assert (task.mode, task.prompt, task.files) == ("edit", "加一个按钮", APP)
+    assert task.history == [("user", f"旧消息{i}") for i in range(2, 12)]
+
+    version = await get(Version, second)
+    assert (version.number, version.source, version.base_version_id) == (2, "edit", first)
+    assert (await get(Run, run.id)).base_version_id == first
+    await manager.report(second, OK)
+    await until(run.id, RunStatus.succeeded)
+    assert await current_of(project.id) == second
+
+
+@pytest.mark.parametrize("ending", ["error", "no_signal", "stop"])
+async def test_edit_keeps_current_until_ok(make, project, ending):
+    manager = make(APP, NEW)
+    first = await generated(manager, project)
+    run = await starter(manager, project)(RunKind.edit, "改坏")
+    second = await verifying(run)
+    assert await current_of(project.id) == first
+    if ending == "stop":
+        await manager.stop(run.id)
+    else:
+        await manager.report(second, crash() if ending == "error" else Report(result="no_signal"))
+    await until(run.id, *FINISHED)
+    assert await current_of(project.id) == first
+
+
+async def test_question_makes_no_version(make, project):
+    manager = make(APP)
+    first = await generated(manager, project)
+    run = await starter(manager, project)(RunKind.edit, "怎么加速？")
+    done = await until(run.id, *FINISHED)
+    assert (done.status, done.last_files) == (RunStatus.succeeded, None)
+    assert [v.id for v in await versions_of(project.id)] == [first]
+    events = await events_of(run.id)
+    assert ("message", {"role": "alex", "content": "回复2"}) in events
+    assert "building" not in [d.get("status") for _, d in events]
+
+
+async def test_edit_without_ok_version(make, project):
+    manager = make(APP, NEW)
+    run = await starter(manager, project)()
+    broken = await verifying(run)
+    await manager.report(broken, crash())
+    await until(run.id, RunStatus.failed)
+
+    run = await starter(manager, project)(RunKind.edit, "修一下")
+    version = await get(Version, await verifying(run))
+    assert manager.alex.tasks[1].files == APP
+    assert version.base_version_id == broken
+
+
+async def test_edit_after_a_failed_build_starts_from_its_files(make, project):
+    bad = {"/src/App.tsx": "BAD"}
+    manager = make(bad, NEW)
+    run = await starter(manager, project)()
+    await until(run.id, RunStatus.failed)
+    run = await starter(manager, project)(RunKind.edit, "修一下")
+    assert (await get(Version, await verifying(run))).base_version_id is None
+    assert (manager.alex.tasks[1].mode, manager.alex.tasks[1].files) == ("edit", bad)
+
+
+async def test_edit_with_nothing_to_edit_generates_from_the_conversation(make, project):
+    manager = make(ModelUnavailable(), APP)
+    run = await starter(manager, project)(prompt="做一个番茄钟")
+    await until(run.id, RunStatus.failed)
+    run = await starter(manager, project)(RunKind.edit, "再试一次")
+    await verifying(run)
+    task = manager.alex.tasks[1]
+    assert (task.mode, task.files, task.history) == ("generate", {}, [("user", "做一个番茄钟")])

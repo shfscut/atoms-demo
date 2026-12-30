@@ -1,13 +1,16 @@
 import { useState } from 'react'
 import { Chat } from '@/components/Chat'
+import { CodeView } from '@/components/CodeView'
+import { Composer } from '@/components/Composer'
+import { DocView } from '@/components/DocView'
 import { Preview } from '@/components/Preview'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { VersionRail } from '@/components/VersionRail'
-import { api } from '@/lib/api'
 import { chooseVersion } from '@/lib/project'
 import { navigate } from '@/lib/route'
 import { useRun } from '@/lib/useRun'
+import { useVersion } from '@/lib/useVersion'
 import type { Project, Run } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
@@ -23,6 +26,9 @@ function badge(project: Project, run?: Run): [keyof typeof TONE, string] | null 
 
 export function Workspace({ projectId }: { projectId: string }) {
   const { project, run, error, refresh } = useRun(projectId)
+  const shown = project ? chooseVersion(project) : null
+  const loaded = useVersion(shown?.id)
+  const [tab, setTab] = useState<'app' | 'doc' | 'code'>('app')
   const [side, setSide] = useState<'chat' | 'app'>('chat') // Small screens show one side at a time.
 
   if (!project) {
@@ -58,11 +64,33 @@ export function Workspace({ projectId }: { projectId: string }) {
       </header>
       <div className="grid min-h-0 flex-1 md:grid-cols-[minmax(300px,380px)_1fr]">
         <div className={cn('min-h-0', side !== 'chat' && 'max-md:hidden')}>
-          <Chat runs={project.runs} onStop={r => void api.stop(r.id).then(refresh, refresh)} />
+          <Chat runs={project.runs}>
+            <Composer project={project} run={run} refresh={refresh} />
+          </Chat>
         </div>
-        <main className={cn('flex min-h-0 min-w-0 flex-col pt-3', side !== 'app' && 'max-md:hidden')}>
-          <VersionRail versions={project.versions} shownId={chooseVersion(project)?.id} />
-          <Preview project={project} refresh={refresh} />
+        <main className={cn('flex min-h-0 min-w-0 flex-col', side !== 'app' && 'max-md:hidden')}>
+          <Tabs value={tab} onValueChange={v => setTab(v as typeof tab)} className="px-4 py-2.5">
+            <TabsList>
+              <TabsTrigger value="app">预览</TabsTrigger>
+              <TabsTrigger value="doc">文档</TabsTrigger>
+              <TabsTrigger value="code">代码</TabsTrigger>
+            </TabsList>
+          </Tabs>
+          <VersionRail versions={project.versions} shownId={shown?.id} />
+          <div className="relative mx-4 mb-4 min-h-0 flex-1 overflow-hidden rounded-xl border bg-white">
+            {/* The app stays mounted behind the other tabs so that it keeps running. */}
+            <div className={cn('h-full', tab !== 'app' && 'hidden')}>
+              <Preview project={project} loaded={loaded} refresh={refresh} />
+            </div>
+            {tab !== 'app' &&
+              (loaded.detail ? (
+                tab === 'doc' ? <DocView version={loaded.detail} /> : <CodeView version={loaded.detail} />
+              ) : (
+                <p className="grid h-full place-content-center text-muted-foreground">
+                  {loaded.error || (shown ? '正在加载…' : '还没有生成版本')}
+                </p>
+              ))}
+          </div>
         </main>
       </div>
     </div>
