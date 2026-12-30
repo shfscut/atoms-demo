@@ -1,0 +1,13 @@
+encode
+header {
+	X-Content-Type-Options nosniff
+	X-Frame-Options SAMEORIGIN
+	Referrer-Policy same-origin
+	-Server
+}
+# Progress events must arrive one by one.
+@events path /api/runs/*/events
+reverse_proxy @events app:8000 {
+	flush_interval -1
+}
+reverse_proxy app:8000

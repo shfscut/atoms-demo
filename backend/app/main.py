@@ -1,8 +1,12 @@
+import logging
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
+from sqlalchemy import text
+from starlette.staticfiles import StaticFiles
 
 from app import api
 from app.agents.alex import run_alex
@@ -15,9 +19,22 @@ from app.runs.restore import CannotRestore
 from app.seed import seed_examples
 from app.session import IsExample, NotFound
 
+log = logging.getLogger(__name__)
+
+DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
+
 
 def _error(status: int, code: str, message: str) -> JSONResponse:
     return JSONResponse({"error": {"code": code, "message": message}}, status_code=status)
+
+
+class _Assets(StaticFiles):
+    """Built files. Their names contain a hash of the content, so browsers may keep them forever."""
+
+    async def get_response(self, path, scope):
+        response = await super().get_response(path, scope)
+        response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+        return response
 
 
 @asynccontextmanager
@@ -70,7 +87,26 @@ def create_app(manager: RunManager | None = None) -> FastAPI:
 
     @app.get("/healthz")
     async def healthz():
+        try:
+            async with session_factory()() as db:
+                await db.execute(text("SELECT 1"))
+        except Exception:
+            log.exception("The database is not reachable")
+            return JSONResponse({"status": "database unavailable"}, status_code=503)
         return {"status": "ok"}
+
+    @app.api_route("/api", include_in_schema=False)
+    @app.api_route("/api/{path:path}", include_in_schema=False)
+    async def unknown_api(path: str = ""):
+        return _error(404, "not_found", "没有这个接口")
+
+    if DIST.is_dir():
+        app.mount("/assets", _Assets(directory=DIST / "assets"))
+
+        @app.get("/{path:path}", include_in_schema=False)
+        async def page(path: str):
+            # The page itself decides what to show for its address.
+            return FileResponse(DIST / "index.html", headers={"Cache-Control": "no-cache"})
 
     return app
 

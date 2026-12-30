@@ -1,0 +1,15 @@
+*
+!backend/app
+!backend/pyproject.toml
+!backend/uv.lock
+!builder/*.mjs
+!builder/package.json
+!builder/pnpm-lock.yaml
+!builder/pnpm-workspace.yaml
+!examples
+!frontend
+frontend/node_modules
+frontend/dist
+**/__pycache__
+**/.env*
+**/.DS_Store

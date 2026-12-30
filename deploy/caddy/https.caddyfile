@@ -1,0 +1,15 @@
+{
+	acme_ca {$ACME_CA}
+	# Browsers do not name the host in the TLS handshake when it is an IP address.
+	default_sni {$SITE_IP}
+}
+
+https://{$SITE_IP} {
+	tls {
+		issuer acme {
+			# Let's Encrypt gives IP addresses only its 6-day certificates. Caddy renews them by itself.
+			profile shortlived
+		}
+	}
+	import app.caddyfile
+}

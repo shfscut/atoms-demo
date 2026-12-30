@@ -122,3 +122,13 @@ test('sessionStorage works but is not saved', () => {
   expect(w.sessionStorage.getItem('a')).toBe('1')
   expect(sent).toEqual([])
 })
+
+test('provides randomUUID on pages without HTTPS, where browsers leave it out', () => {
+  dom = new JSDOM('<div id="root"></div>', { runScripts: 'outside-only' })
+  const w = dom.window as any
+  Object.defineProperty(w, 'crypto', { value: { getRandomValues: (a: Uint8Array<ArrayBuffer>) => crypto.getRandomValues(a) } })
+  w.eval(source)
+  const ids = [w.crypto.randomUUID(), w.crypto.randomUUID()]
+  for (const id of ids) expect(id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/)
+  expect(ids[0]).not.toBe(ids[1])
+})

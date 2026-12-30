@@ -51,6 +51,16 @@
   })
   window.addEventListener('unhandledrejection', event => reportError(event.reason))
 
+  // Browsers offer this only on HTTPS pages, but generated apps often use it.
+  if (!window.crypto.randomUUID)
+    window.crypto.randomUUID = () => {
+      const bytes = window.crypto.getRandomValues(new Uint8Array(16))
+      bytes[6] = (bytes[6] & 0x0f) | 0x40
+      bytes[8] = (bytes[8] & 0x3f) | 0x80
+      const hex = Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('')
+      return hex.replace(/^(.{8})(.{4})(.{4})(.{4})/, '$1-$2-$3-$4-')
+    }
+
   // A sandboxed page has no storage of its own, so provide one the parent page can save.
   const createStorage = (initial, onChange) => {
     const data = new Map(Object.entries(initial))
