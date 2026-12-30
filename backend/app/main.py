@@ -1,0 +1,57 @@
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+
+from app import api
+from app.agents.alex import run_alex
+from app.builder import build
+from app.db import create_tables
+from app.limits import LimitReached
+from app.runs.manager import ProjectBusy, RunManager
+from app.session import NotFound
+
+
+def _error(status: int, code: str, message: str) -> JSONResponse:
+    return JSONResponse({"error": {"code": code, "message": message}}, status_code=status)
+
+
+@asynccontextmanager
+async def _lifespan(app: FastAPI):
+    await create_tables()
+    await app.state.manager.recover()
+    yield
+    await app.state.manager.close()
+
+
+def create_app(manager: RunManager | None = None) -> FastAPI:
+    app = FastAPI(title="Atoms Demo", lifespan=_lifespan)
+    app.state.manager = manager or RunManager(run_alex=run_alex, build=build)
+    app.include_router(api.router)
+
+    @app.exception_handler(NotFound)
+    async def not_found(request: Request, error: NotFound):
+        return _error(404, "not_found", "找不到这个项目")
+
+    @app.exception_handler(ProjectBusy)
+    async def busy(request: Request, error: ProjectBusy):
+        return _error(409, "busy", "有任务正在进行，请等它完成或先停止")
+
+    @app.exception_handler(LimitReached)
+    async def limit(request: Request, error: LimitReached):
+        return _error(429, "limit", str(error))
+
+    @app.exception_handler(RequestValidationError)
+    async def invalid(request: Request, error: RequestValidationError):
+        about_prompt = any("prompt" in e["loc"] for e in error.errors())
+        return _error(422, "invalid", "请输入 1 到 2000 字的需求" if about_prompt else "请求格式不正确")
+
+    @app.get("/healthz")
+    async def healthz():
+        return {"status": "ok"}
+
+    return app
+
+
+app = create_app()
