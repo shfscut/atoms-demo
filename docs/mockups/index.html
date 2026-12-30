@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Atoms Demo 页面样稿</title>
+<style>
+:root{--ink:#15191f;--sub:#626b78;--faint:#69727f;--line:#dfe3e8;--bg:#eef1f4;--card:#fff;--ok:#0b7a53;--okbg:#e2f4ec;--bad:#c4321c;--badbg:#fdebe7;--run:#2456d6;--runbg:#e8eefc;--mono:ui-monospace,SFMono-Regular,Menlo,monospace}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.6 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif;height:100dvh;display:flex;flex-direction:column}
+button,textarea{font:inherit;color:inherit}button{cursor:pointer;border:1px solid var(--line);background:var(--card);border-radius:8px;padding:6px 12px;white-space:nowrap}button:hover:not(:disabled){border-color:#9aa4b1}button:disabled{opacity:.45;cursor:not-allowed}
+button:focus-visible,textarea:focus-visible{outline:2px solid var(--run);outline-offset:2px}
+.primary{background:var(--ink);color:#fff;border-color:var(--ink)}.primary:hover:not(:disabled){background:#2c333d}.danger{color:var(--bad);border-color:#ecb9ae;font-weight:600}.danger:hover:not(:disabled){background:var(--badbg)}
+[hidden]{display:none!important}
+/* 首页 */
+#home{flex:1;overflow:auto}.wrap{max-width:980px;margin:0 auto;padding:28px 24px 60px}.brand{font-weight:700;font-size:16px}
+h1{font-size:clamp(28px,4.6vw,44px);line-height:1.25;letter-spacing:-.02em;margin:64px 0 10px;text-wrap:balance}.lead{color:var(--sub);font-size:16px;margin:0 0 26px;max-width:36em}
+.ask{background:var(--card);border:1px solid #c9d0d8;border-radius:14px;padding:14px}.ask:focus-within{border-color:var(--ink)}.ask textarea{width:100%;border:0;outline:0;resize:none;background:none;font-size:16px;min-height:72px;display:block}
+.row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.sp{flex:1}.chips{margin-top:12px}.chips button{background:none;color:var(--sub);border-radius:99px;font-size:13px}
+h2{font-size:17px;margin:48px 0 4px}.hint{color:var(--sub);margin:0 0 14px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px}
+.proj{padding:0;text-align:left;overflow:hidden;border-radius:12px;white-space:normal}.proj svg{display:block;width:100%;height:140px}.proj div{padding:12px 14px}.proj b{display:block}.proj small{color:var(--sub);font-size:13px}
+.mine{width:100%;display:flex;gap:12px;align-items:center;padding:12px 14px;text-align:left}.mine small{color:var(--sub)}
+/* 工作台 */
+#work{flex:1;min-height:0;display:flex;flex-direction:column}.top{display:flex;align-items:center;gap:12px;padding:9px 16px;background:var(--card);border-bottom:1px solid var(--line)}.top b{font-size:15px}
+.main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(300px,380px) 1fr}
+.chat{background:var(--card);border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0}.log{flex:1;overflow:auto;padding:18px 16px}
+.me{background:#e9edf1;border-radius:12px 12px 3px 12px;padding:9px 12px;margin:0 0 18px 36px;width:fit-content;margin-left:auto}
+.agent{margin:0 0 18px}.who{display:flex;gap:8px;align-items:baseline;font-weight:600;margin-bottom:4px}.who small{font-weight:400;color:var(--faint);font-size:12px}
+.step{display:grid;grid-template-columns:20px 1fr;gap:6px;padding:2px 0}.step code,.err{font:12.5px/1.55 var(--mono)}.step i{font-style:normal;text-align:center;color:var(--ok);font-weight:700}.step.run i{color:var(--run);animation:p 1s infinite alternate}.step.bad i,.step.bad{color:var(--bad)}@keyframes p{to{opacity:.25}}
+.err{background:var(--badbg);color:#8d2312;border-radius:8px;padding:8px 10px;margin:6px 0 6px 26px;overflow-wrap:anywhere}.link{border:0;background:none;padding:0;color:var(--run);text-decoration:underline;text-underline-offset:3px}
+.note{color:var(--sub);margin:4px 0 0 26px}.send{border-top:1px solid var(--line);padding:12px}.send textarea{width:100%;border:1px solid #c9d0d8;border-radius:10px;padding:9px 11px;resize:none;height:62px;display:block;margin-bottom:8px}.send .hint{font-size:12.5px;margin:0}
+.view{display:flex;flex-direction:column;min-width:0;min-height:0}.bar{display:flex;align-items:center;gap:8px;padding:10px 16px}.tabs{display:flex;background:#dfe4e9;border-radius:9px;padding:3px}.tabs button{border:0;background:none;padding:4px 14px;border-radius:7px}.tabs [aria-selected=true]{background:var(--card);font-weight:600}
+/* 版本轨 */
+.rail{display:flex;align-items:flex-start;padding:2px 16px 10px;overflow-x:auto}.v{border:0;background:none;padding:0;display:flex;flex-direction:column;align-items:center;min-width:74px;font-size:12px;line-height:1.35;color:var(--sub)}.v::before{content:"";width:13px;height:13px;border-radius:50%;background:var(--ok);border:3px solid var(--bg);box-shadow:0 0 0 2px var(--ok);margin:4px 0 6px}.v.bad::before{background:var(--bad);box-shadow:0 0 0 2px var(--bad);border-radius:3px;transform:rotate(45deg)}.v.wait::before{background:var(--bg);box-shadow:0 0 0 2px var(--run)}.v.cur{color:var(--ink);font-weight:700}
+.seg{flex:0 0 44px;height:2px;background:var(--ok);margin:10px -22px 0}.seg.crack{background:repeating-linear-gradient(90deg,var(--bad) 0 5px,transparent 5px 9px)}
+.stage{flex:1;min-height:0;margin:0 16px 16px;border:1px solid var(--line);border-radius:12px;background:#fff;position:relative;overflow:hidden}.stage iframe{border:0;width:100%;height:100%;display:block}
+.cover{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;text-align:center;padding:24px;background:rgba(255,255,255,.9)}.cover h3{margin:0 0 4px;font-size:19px}.cover p{margin:0;color:var(--sub);max-width:34em}.cover .err{margin:14px 0 0;text-align:left;max-width:560px}
+.tick{width:180px;height:4px;border-radius:9px;background:#dfe4e9;overflow:hidden;margin-bottom:18px}.tick::after{content:"";display:block;width:40%;height:100%;background:var(--run);animation:s 1.2s infinite ease-in-out}@keyframes s{from{transform:translateX(-100%)}to{transform:translateX(250%)}}
+.badge{border-radius:99px;padding:3px 11px;font-size:13px;font-weight:600;white-space:nowrap}.b-ok{background:var(--okbg);color:var(--ok)}.b-bad{background:var(--badbg);color:var(--bad)}.b-run{background:var(--runbg);color:var(--run)}
+.doc{height:100%;overflow:auto;padding:26px 34px;max-width:760px}.doc h3{font-size:16px;margin:22px 0 6px}.doc h3:first-of-type{margin-top:10px}.doc ul{margin:0;padding-left:20px}.doc mark{background:var(--okbg);color:inherit;padding:1px 3px}
+.code{display:grid;grid-template-columns:190px 1fr;height:100%}.files{border-right:1px solid var(--line);padding:8px;overflow:auto}.files button{display:block;width:100%;text-align:left;border:0;font:12.5px/1.6 var(--mono);background:none}.files .on{background:#e9edf1;font-weight:700}.code pre{margin:0;overflow:auto;padding:12px 0;font:12.5px/1.65 var(--mono)}.code pre span{display:block;padding:0 16px;min-width:max-content}.add{background:var(--okbg)}.del{background:var(--badbg)}
+/* 样稿控制条 */
+.ctl{background:#15191f;color:#cfd6de;display:flex;gap:6px;align-items:center;padding:7px 14px;overflow-x:auto;font-size:12.5px;white-space:nowrap}.ctl button{background:none;border-color:#454e5a;color:#e6eaee;padding:2px 9px;font-size:12.5px}.ctl .on{background:#e6eaee;color:#15191f}
+.mob{display:none}
+@media(max-width:800px){.main{grid-template-columns:1fr}.mob{display:flex}.main[data-m=chat] .view,.main[data-m=view] .chat{display:none}.wrap{padding:20px 16px 40px}h1{margin-top:36px}.bar{flex-wrap:wrap}.top .opt{display:none}.code{grid-template-columns:1fr;grid-template-rows:auto 1fr}.files{display:flex;border-right:0;border-bottom:1px solid var(--line)}.doc{padding:18px}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important}}
+</style></head><body>
+<section id="home"><div class="wrap"><div class="brand">Atoms Demo</div>
+<h1>说出想要的应用，<br>几分钟后就能用</h1><p class="lead">Emma 先写清需求，Alex 照着开发。应用运行出错时，会当着你的面自己修好。</p>
+<div class="ask"><textarea id="need" aria-label="描述你想要的应用">做一个贪吃蛇小游戏：方向键控制，显示得分，撞墙或撞到自己就结束，可以重新开始。</textarea><div class="row"><span style="color:var(--sub);font-size:13px">今天还可以生成 5 次</span><span class="sp"></span><button class="primary" data-play="gen">开始生成</button></div></div>
+<div class="row chips"><button data-fill="做一个番茄钟，25 分钟专注、5 分钟休息，记录今天完成了几个。">番茄钟</button><button data-fill="做一个待办清单，可以按优先级筛选，刷新后数据还在。">待办清单</button><button data-fill="做一个房贷计算器，对比等额本息和等额本金。">房贷计算器</button></div>
+<h2>先看现成的</h2><p class="hint">打开就能用。点“弄坏它”，可以马上看到自动修复。</p><div class="grid">
+<button class="proj" data-go="ready2"><svg viewBox="0 0 280 140" preserveAspectRatio="xMidYMid slice"><rect width="280" height="140" fill="#dfeada"/><g fill="#3f74e8"><rect x="80" y="62" width="17" height="17" rx="5"/><rect x="100" y="62" width="17" height="17" rx="5"/><rect x="120" y="62" width="17" height="17" rx="5"/><rect x="120" y="42" width="17" height="17" rx="5" fill="#1c3f94"/></g><circle cx="188" cy="50" r="8" fill="#ed7159"/></svg><div><b>贪吃蛇</b><small>方向键控制，越吃越快</small></div></button>
+<button class="proj" data-go="ready2"><svg viewBox="0 0 280 140" preserveAspectRatio="xMidYMid slice"><rect width="280" height="140" fill="#e4e8f5"/><g fill="#fff"><rect x="60" y="28" width="160" height="24" rx="6"/><rect x="60" y="58" width="160" height="24" rx="6"/><rect x="60" y="88" width="160" height="24" rx="6"/></g><g fill="#4a59a8"><circle cx="75" cy="40" r="6"/><circle cx="75" cy="70" r="6"/></g><circle cx="75" cy="100" r="5" fill="none" stroke="#4a59a8" stroke-width="2"/><g fill="#b5bddd"><rect x="90" y="37" width="80" height="6" rx="3"/><rect x="90" y="67" width="105" height="6" rx="3"/><rect x="90" y="97" width="62" height="6" rx="3"/></g></svg><div><b>待办清单</b><small>优先级筛选，数据会保存</small></div></button>
+<button class="proj" data-go="ready2"><svg viewBox="0 0 280 140" preserveAspectRatio="xMidYMid slice"><rect width="280" height="140" fill="#f6e6d8"/><g fill="none" stroke-width="4" stroke-linecap="round"><path d="M50 104C110 98 170 74 232 34" stroke="#a8552a"/><path d="M50 78C120 82 180 92 232 106" stroke="#d79a72"/></g></svg><div><b>房贷计算器</b><small>两种还款方式对比</small></div></button></div>
+<h2>我的项目</h2><p class="hint">保存在这个浏览器对应的匿名身份下，清除 Cookie 后会找不回。</p><button class="mine" data-go="ready2"><b>贪吃蛇小游戏</b><small>版本 2</small><span class="sp"></span><small>10 分钟前</small></button></div></section>
+
+<section id="work" hidden><div class="top"><button data-go="home" aria-label="返回首页">← 首页</button><b>贪吃蛇小游戏</b><span class="sp"></span><span id="badge" class="badge" role="status"></span><div class="tabs mob" role="tablist"><button role="tab" data-m="chat">对话</button><button role="tab" data-m="view">应用</button></div></div>
+<div class="main" data-m="chat"><div class="chat"><div class="log" id="log"></div><div class="send"><textarea id="msg" aria-label="输入修改要求">把蛇改成蓝色，其他不变。</textarea><div class="row"><p class="hint" id="tip"></p><span class="sp"></span><button id="stop" data-go="ready1">停止</button><button class="primary" id="go" data-play="edit">发送</button></div></div></div>
+<div class="view"><div class="bar"><div class="tabs" role="tablist"><button role="tab" data-t="app">预览</button><button role="tab" data-t="doc">文档</button><button role="tab" data-t="code">代码</button></div><span class="sp"></span><button class="opt" id="wipe" title="清空这个应用保存的数据">清空应用数据</button><button class="danger" id="break" data-play="break">💥 弄坏它</button></div>
+<div class="rail" id="rail" aria-label="版本历史"></div><div class="stage" id="stage"></div></div></div></section>
+<nav class="ctl" id="ctl" aria-label="样稿状态切换">样稿状态：</nav>
+<script src="code-data.js"></script><script>
+const $=q=>document.querySelector(q),esc=s=>s.replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]))
+const ERR="TypeError: Cannot read properties of undefined (reading 'score')"
+const st=(k,t)=>`<div class="step ${k}"><i>${{ok:'✓',run:'●',bad:'!'}[k]}</i><span>${t}</span></div>`
+const ag=(n,r,b)=>`<div class="agent"><div class="who">${n}<small>${r}</small></div>${b}</div>`, me=t=>`<div class="me">${t}</div>`
+const c=t=>`<code>${t}</code>`, F=['game.ts','useSnakeGame.ts','GameBoard.tsx','Controls.tsx','App.tsx']
+const emma=ag('Emma','产品经理',st('ok','写好了需求文档 <button class="link" data-t="doc">SPEC.md</button>'))
+const need=me('做一个贪吃蛇小游戏：方向键控制，显示得分，撞墙或撞到自己就结束，可以重新开始。')
+const done1=need+emma+ag('Alex','工程师 · 用时 1 分 46 秒',st('ok','写入 5 个文件')+st('ok','打包通过')+st('ok','运行正常，已生成版本 1')+'<p class="note">贪吃蛇做好了，支持方向键和 WASD，空格可以暂停。</p>')
+const ed=me('把蛇改成蓝色，其他不变。'), done2=done1+ed+ag('Emma','产品经理',st('ok','更新了 <button class="link" data-t="doc">SPEC.md</button> 的界面风格'))+ag('Alex','工程师 · 用时 23 秒',st('ok','修改 '+c('GameBoard.tsx'))+st('ok','打包通过')+st('ok','运行正常，已生成版本 2'))
+const boom=done2+me('💥 弄坏它')+ag('系统','人为注入的错误',st('bad','改动了 '+c('App.tsx')+'，应用已崩溃')+`<div class="err">${ERR}</div>`)
+const V={1:['版本 1','生成'],2:['版本 2','改成蓝色'],3:['版本 3','人为破坏','bad'],4:['版本 4','自动修复']}
+const S={
+home:{n:'首页'},
+gen:{n:'生成中',b:['run','正在生成'],log:need+emma+ag('Alex','工程师',st('ok','写入 '+c('game.ts'))+st('ok','写入 '+c('useSnakeGame.ts'))+st('run','正在写 '+c('GameBoard.tsx'))),v:[],wait:'生成中',cover:['Alex 正在写代码','已完成 2 个文件。一般需要 1 到 3 分钟，可以先看看<button class="link" data-t="doc">需求文档</button>。'],busy:1},
+verify:{n:'验证中',b:['run','正在验证'],log:need+emma+ag('Alex','工程师',st('ok','写入 5 个文件')+st('ok','打包通过')+st('run','正在浏览器里试运行')),v:[],wait:'待验证',app:'app-v1.html',cover:['正在验证','应用已经打开，正在确认它不会崩溃。'],busy:1},
+ready1:{n:'完成',b:['ok','运行正常'],log:done1,v:[1],app:'app-v1.html'},
+edit:{n:'修改中',b:['run','正在修改'],log:done1+ed+ag('Alex','工程师',st('ok','读取现有代码')+st('run','正在修改 '+c('GameBoard.tsx'))),v:[1],wait:'修改中',app:'app-v1.html',busy:1,tip:'修改期间，版本 1 仍可使用'},
+ready2:{n:'修改完成',b:['ok','运行正常'],log:done2,v:[1,2],app:'app-v2.html'},
+broken:{n:'崩溃',b:['bad','应用已崩溃'],log:boom,v:[1,2,3],app:'app-broken.html',cover:['应用崩溃了','已经抓到浏览器里的真实报错，正在交给 Alex。',ERR],busy:1},
+fix:{n:'修复中',b:['run','正在修复 1/3'],log:boom+ag('Alex','工程师 · 第 1 次修复，最多 3 次',st('ok','读取报错和 '+c('App.tsx'))+st('run','正在修改 '+c('App.tsx'))),v:[1,2,3],wait:'修复中',app:'app-broken.html',cover:['Alex 正在修复','第 1 次尝试，最多 3 次。',ERR],busy:1},
+fixed:{n:'已修复',b:['ok','已自动修复'],log:boom+ag('Alex','工程师 · 用时 25 秒',st('ok','修改 '+c('App.tsx')+'，去掉了对空数据的读取')+st('ok','打包通过')+st('ok','能正常打开，已生成版本 4')),v:[1,2,3,4],app:'app-v2.html'},
+failed:{n:'修复失败',b:['bad','修复未成功'],log:boom+ag('Alex','工程师 · 已尝试 3 次',st('bad','3 次修复后仍然崩溃')+`<div class="err">${ERR}</div>`+st('ok','已回到版本 2，可以继续使用')+'<p style="margin:8px 0 0 26px"><button data-play="fix">再试一次</button></p>'),v:[1,2,3],cur:2,app:'app-v2.html'},
+limit:{n:'达到限额',b:['ok','运行正常'],log:done2,v:[1,2],app:'app-v2.html',lim:1}}
+const PLAY={gen:[['gen',2600],['verify',2200],['ready1']],edit:[['edit',2600],['ready2']],break:[['broken',2600],['fix',3000],['fixed']],fix:[['fix',3000],['fixed']]}
+let cur='home',tab='app',file='GameBoard.tsx',timer,shown=''
+function play(k){clearTimeout(timer);tab='app';let i=0;const f=()=>{const[s,t]=PLAY[k][i++];go(s);if(t)timer=setTimeout(f,t)};f()}
+function go(s){cur=s;draw();const l=$('#log');l.scrollTop=l.scrollHeight}
+const spec=blue=>`<div class="doc"><p class="hint">由 Emma 编写，随版本一起保存。想调整需求，直接在对话里说。</p><h3>目标</h3>做一个打开就能玩的经典贪吃蛇。<h3>功能清单</h3><ul><li>方向键和 WASD 控制移动</li><li>吃到果实得 10 分，速度逐渐加快</li><li>撞墙或撞到自己时结束，显示本局得分</li><li>可以暂停和重新开始</li></ul><h3>界面风格</h3>浅色棋盘，${blue?'<mark>蓝色蛇身</mark>':'绿色蛇身'}，红色果实。<h3>验收点</h3><ul><li>按方向键后，蛇立即转向</li><li>不能直接掉头</li><li>结束后点“再来一局”，得分归零</li></ul><h3>不做什么</h3>排行榜、联机、音效。<h3>关键决定</h3><ul><li>棋盘为 18×18：手机上也能看清每一格</li>${blue?'<li><mark>蛇身用蓝色：用户在版本 2 中指定</mark></li>':''}</ul></div>`
+function code(blue){const a=CODE.v1[file].split('\n'),b=(blue?CODE.v2:CODE.v1)[file].split('\n');return `<div class="code"><div class="files">${F.map(f=>`<button data-f="${f}" class="${f==file?'on':''}">${f}</button>`).join('')}</div><pre tabindex="0">${b.map((l,i)=>l===a[i]?`<span>  ${esc(l)||' '}</span>`:`<span class="del">- ${esc(a[i]??'')}</span><span class="add">+ ${esc(l)}</span>`).join('')}</pre></div>`}
+function draw(){const s=S[cur],h=cur=='home';$('#home').hidden=!h;$('#work').hidden=h
+document.querySelectorAll('#ctl button').forEach(b=>b.classList.toggle('on',b.dataset.go==cur));if(h){shown='';return}
+$('#badge').className='badge b-'+s.b[0];$('#badge').textContent=s.b[1];$('#log').innerHTML=s.log
+const ids=s.v,last=ids.at(-1),on=s.cur||last;let r=ids.map((i,n)=>(n?`<span class="seg ${V[i][2]||V[ids[n-1]][2]?'crack':''}"></span>`:'')+`<button class="v ${V[i][2]||''} ${i==on?'cur':''}" title="查看或恢复这个版本">${V[i][0]}<span>${V[i][1]}</span></button>`).join('')
+if(s.wait)r+=(ids.length?`<span class="seg ${V[last][2]?'crack':''}"></span>`:'')+`<button class="v wait">${'版本 '+(ids.length+1)}<span>${s.wait}</span></button>`
+$('#rail').innerHTML=r
+$('#stop').hidden=!s.busy;$('#go').disabled=!!s.busy||!!s.lim;$('#msg').disabled=!!s.busy||!!s.lim;$('#break').disabled=!!s.busy||!!s.lim||s.v.length==0;$('#wipe').disabled=!!s.busy
+$('#tip').textContent=s.lim?'今天的次数已用完，明天 0 点恢复。已有应用仍可使用。':s.tip||(s.busy?'完成或停止后可以继续修改':'继续说想改什么')
+document.querySelectorAll('.bar .tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.t==tab))
+const m=$('.main').dataset.m;document.querySelectorAll('.mob button').forEach(b=>b.setAttribute('aria-selected',b.dataset.m==m))
+const blue=s.v.includes(2),key=tab=='app'?'app'+(s.app||''):tab+blue+file,st=$('#stage')
+if(key!=shown){st.innerHTML=tab=='app'?(s.app?`<iframe sandbox="allow-scripts" title="生成的应用" src="${s.app}"></iframe>`:''):tab=='doc'?spec(blue):code(blue);shown=key}
+st.querySelector('.cover')?.remove()
+if(tab=='app'&&s.cover)st.insertAdjacentHTML('beforeend',`<div class="cover">${s.b[0]=='run'?'<div class="tick"></div>':''}<h3>${s.cover[0]}</h3><p>${s.cover[1]}</p>${s.cover[2]?`<div class="err">${s.cover[2]}</div>`:''}</div>`)}
+$('#ctl').insertAdjacentHTML('beforeend',Object.entries(S).map(([k,s])=>`<button data-go="${k}">${s.n}</button>`).join(''))
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b||b.disabled)return;const d=b.dataset
+if(d.play)play(d.play);else if(d.go){clearTimeout(timer);tab='app';go(d.go)}else if(d.fill)$('#need').value=d.fill;else if(d.t){tab=d.t;$('.main').dataset.m='view';draw()}else if(d.f){file=d.f;draw()}else if(d.m){$('.main').dataset.m=d.m;draw()}})
+draw()
+</script></body></html>
