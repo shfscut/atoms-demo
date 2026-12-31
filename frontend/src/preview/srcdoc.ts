@@ -1,4 +1,6 @@
+import type { Step } from '@/lib/types'
 import monitor from './monitor.js?raw'
+import tester from './tester.js?raw'
 
 /** Forms are allowed so that their submit handlers run; the CSP stops them from sending anything. */
 export const SANDBOX = 'allow-scripts allow-forms'
@@ -16,7 +18,8 @@ const CSP = [
 // Generated text travels as JSON without any "<", so it cannot close a tag or open a comment.
 const literal = (value: unknown) => JSON.stringify(value).replaceAll('<', '\\u003c')
 
-export function buildSrcdoc(js: string, css: string, appData: Record<string, string>): string {
+/** Builds the page of an app. With `steps`, the page also tests itself. */
+export function buildSrcdoc(js: string, css: string, appData: Record<string, string>, steps?: Step[]): string {
   return `<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="${CSP}">
@@ -24,7 +27,7 @@ export function buildSrcdoc(js: string, css: string, appData: Record<string, str
 </head><body><div id="root"></div>
 <script>window.__APP_DATA__ = ${literal(appData)}</script>
 <script>${monitor}</script>
-<script>
+${steps ? `<script>window.__TEST_STEPS__ = ${literal(steps)}</script>\n<script>${tester}</script>\n` : ''}<script>
 for (const [tag, text] of ${literal([['style', css], ['script', js]])}) {
   const element = document.createElement(tag)
   element.textContent = text

@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import fs from 'node:fs'
 import vm from 'node:vm'
 import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
@@ -9,7 +10,7 @@ import { guardLoops } from '../loop-guard.mjs'
 const script = fileURLToPath(new URL('../build.mjs', import.meta.url))
 const APP = 'export default function App(){return <p className="text-red-500">{"</script>"}</p>}'
 
-function build(files) {
+function build(files, options = {}) {
   return new Promise((resolve, reject) => {
     const p = spawn(process.execPath, [script])
     let out = '', err = ''
@@ -19,7 +20,7 @@ function build(files) {
       if (code !== 0) return reject(new Error(`exit ${code}: ${err}`))
       resolve(JSON.parse(out))
     })
-    p.stdin.end(JSON.stringify({ files }))
+    p.stdin.end(JSON.stringify({ files, ...options }))
   })
 }
 const errorsOf = async files => {
@@ -109,4 +110,36 @@ test('generated_node_modules_cannot_bypass_the_import_guard', async () => {
     await errorsOf({ '/src/App.tsx': APP, '/src/Node_Modules/react.js': 'export default 1' }),
     /文件路径不允许/,
   )
+})
+
+test('reports_type_errors_with_location', async () => {
+  const e = await errorsOf({
+    '/src/App.tsx': "import { add } from './math'\nexport default function App() {\n  return <p>{add(1)}{missing}</p>\n}",
+    '/src/math.ts': 'export const add = (a: number, b: number) => a + b',
+  })
+  assert.match(e, /^\/src\/App\.tsx:3: .*Expected 2 arguments/m)
+  assert.match(e, /^\/src\/App\.tsx:3: .*missing/m)
+})
+
+test('type_check_accepts_ordinary_code', async () => {
+  const r = await build({
+    '/src/App.tsx': "import { useState } from 'react'\nimport { Play } from 'lucide-react'\nimport './a.css'\nimport data from './d.json'\nimport { twice } from './old.js'\nexport default function App() {\n  const [n, setN] = useState(0)\n  return <button onClick={() => setN(twice(n))}><Play/>{data.name}{n}</button>\n}",
+    '/src/a.css': '.a{color:red}',
+    '/src/d.json': '{"name":"x"}',
+    '/src/old.js': 'export const twice = n => n * 2',
+    '/TESTS.json': '{}',
+  })
+  assert.equal(r.ok, true, JSON.stringify(r.errors))
+})
+
+test('type_check_can_be_skipped', async () => {
+  const r = await build({ '/src/App.tsx': 'export default function App() { return <p>{missing}</p> }' }, { types: false })
+  assert.equal(r.ok, true, JSON.stringify(r.errors))
+})
+
+test('ready_made_examples_pass_the_type_check', async () => {
+  const dir = new URL('../../examples/', import.meta.url)
+  const results = await Promise.all(fs.readdirSync(dir).filter(n => n.endsWith('.json')).map(async name =>
+    [name, await build(JSON.parse(fs.readFileSync(new URL(name, dir), 'utf8')).files)]))
+  for (const [name, r] of results) assert.equal(r.ok, true, `${name}: ${r.errors?.join('\n')}`)
 })

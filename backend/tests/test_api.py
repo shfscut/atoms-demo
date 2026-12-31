@@ -44,6 +44,7 @@ async def test_full_flow(clients):
     mine, _ = clients
     project_id, run_id, version_id = await generate(mine)
     assert (await mine.post(f"/api/versions/{version_id}/reports", json={"result": "ok"})).status_code == 204
+    assert (await mine.post(f"/api/versions/{version_id}/tests", json={"results": []})).status_code == 204
     await until(run_id, RunStatus.succeeded)
 
     project = (await mine.get(f"/api/projects/{project_id}")).json()
@@ -87,6 +88,7 @@ async def test_other_session_gets_404(clients):
         ("GET", f"/api/projects/{project_id}", None),
         ("GET", f"/api/versions/{version_id}", None),
         ("POST", f"/api/versions/{version_id}/reports", {"result": "ok"}),
+        ("POST", f"/api/versions/{version_id}/tests", {"results": []}),
         ("POST", f"/api/runs/{run_id}/stop", None),
         ("GET", f"/api/runs/{run_id}/events", None),
         ("GET", "/api/versions/nope", None),

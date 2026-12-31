@@ -12,7 +12,7 @@ from app import events
 from app.db import get_db
 from app.limits import client_ip, hash_ip, remaining
 from app.models import Project, Run, RunEvent, RunKind, Session, Version
-from app.runs.manager import Report, RunManager
+from app.runs.manager import CheckReport, Report, RunManager
 from app.runs.restore import restore_version
 from app.schemas import (
     CopiedOut,
@@ -162,6 +162,11 @@ async def restore(version: VisibleVersion, db: Db, visitor: Visitor) -> Restored
 @router.post("/versions/{version_id}/reports", status_code=204)
 async def report_version(version: VisibleVersion, report: Report, request: Request, manager: Manager) -> None:
     await manager.report(version.id, report, ip_hash=hash_ip(client_ip(request)))
+
+
+@router.post("/versions/{version_id}/tests", status_code=204)
+async def report_tests(version: VisibleVersion, report: CheckReport, manager: Manager) -> None:
+    manager.report_tests(version.id, report)
 
 
 @router.post("/runs/{run_id}/stop", status_code=204)

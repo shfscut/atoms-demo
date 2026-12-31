@@ -12,10 +12,13 @@
     "@babel/traverse": "^8.1.8",
     "@babel/types": "^8.1.8",
     "@tailwindcss/cli": "4.3.5",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
     "esbuild": "0.28.2",
     "lucide-react": "1.97.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "tailwindcss": "4.3.5"
+    "tailwindcss": "4.3.5",
+    "typescript": "7.1.2"
   }
 }

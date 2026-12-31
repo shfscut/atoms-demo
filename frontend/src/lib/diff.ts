@@ -7,7 +7,7 @@ export interface Row { mark: ' ' | '+' | '-'; text: string }
 /** Lists the code files of a version, and with an earlier version also what happened to each. */
 export function compareFiles(before: Files | null, after: Files): FileChange[] {
   const old = before ?? after
-  const paths = new Set([...Object.keys(old), ...Object.keys(after)].filter(p => p !== '/SPEC.md'))
+  const paths = new Set([...Object.keys(old), ...Object.keys(after)].filter(p => p.startsWith('/src/')))
   return [...paths].sort().map(path => {
     const state = !(path in old) ? 'added' : !(path in after) ? 'removed' : old[path] === after[path] ? 'same' : 'changed'
     return { path, state }

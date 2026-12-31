@@ -57,7 +57,7 @@ def _cut(limit: int) -> BeforeValidator:
 
 
 class ErrorInfo(BaseModel):
-    kind: Literal["build", "runtime", "blank"]
+    kind: Literal["build", "runtime", "blank", "test"]
     name: Annotated[str, _cut(100)] = ""
     message: Annotated[str, _cut(1000)] = ""
     stack: Annotated[str, _cut(3000)] = ""

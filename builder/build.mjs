@@ -1,4 +1,4 @@
-// Reads {"files": {...}} on stdin and prints {ok, js, css} or {ok: false, errors}.
+// Reads {"files": {...}, "types": true} on stdin and prints {ok, js, css} or {ok: false, errors}.
 // It only parses and bundles the generated source. It never executes it.
 import { build } from 'esbuild'
 import { execFile } from 'node:child_process'
@@ -70,7 +70,33 @@ const guard = root => ({
   },
 })
 
-async function bundle(files) {
+const TSCONFIG = {
+  compilerOptions: {
+    target: 'ES2023', lib: ['ES2023', 'DOM', 'DOM.Iterable'], module: 'ESNext', moduleResolution: 'bundler',
+    jsx: 'react-jsx', strict: true, noImplicitAny: false, allowJs: true, resolveJsonModule: true,
+    allowImportingTsExtensions: true, noEmit: true, skipLibCheck: true, types: ['react', 'react-dom'],
+  },
+  include: ['src', 'css.d.ts'],
+}
+const MAX_TYPE_ERRORS = 20
+
+/** esbuild drops the types without looking at them, so mistakes such as a missing argument need a check of their own. */
+async function checkTypes(root) {
+  await fs.writeFile(path.join(root, 'tsconfig.json'), JSON.stringify(TSCONFIG))
+  await fs.writeFile(path.join(root, 'css.d.ts'), "declare module '*.css'\n")
+  await fs.symlink(path.join(here, 'node_modules'), path.join(root, 'node_modules'))
+  const tsc = path.join(here, 'node_modules/typescript/bin/tsc')
+  try {
+    await promisify(execFile)(process.execPath, [tsc, '-p', root, '--pretty', 'false'], { cwd: root, maxBuffer: 10 * 1024 * 1024 })
+  } catch (e) {
+    // The details of an error are on indented lines below it.
+    const found = [...(e.stdout ?? '').matchAll(/^(src\/.+?)\((\d+),\d+\): error (.*(?:\n[ \t]+.*)*)/gm)]
+    if (!found.length) throw e
+    throw new SourceError(found.slice(0, MAX_TYPE_ERRORS).map(([, file, line, text]) => `/${file}:${line}: ${text}`).join('\n'))
+  }
+}
+
+async function bundle(files, types) {
   const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'app-')))
   try {
     for (const [name, code] of Object.entries(files)) {
@@ -90,6 +116,7 @@ async function bundle(files) {
       nodePaths: [path.join(here, 'node_modules')],
       plugins: [guard(root)],
     })
+    if (types) await checkTypes(root)
     const pick = ext => result.outputFiles.find(f => f.path.endsWith(ext))?.text ?? ''
 
     const input = path.join(root, 'tailwind.css')
@@ -116,9 +143,10 @@ let input = ''
 for await (const chunk of process.stdin) input += chunk
 let output
 try {
-  const { '/SPEC.md': _spec, ...files } = JSON.parse(input).files
+  const { files: all, types = true } = JSON.parse(input)
+  const { '/SPEC.md': _spec, '/TESTS.json': _tests, ...files } = all
   checkFiles(files)
-  output = await bundle(files)
+  output = await bundle(files, types)
 } catch (e) {
   output = { ok: false, errors: describe(e) }
 }

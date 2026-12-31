@@ -1,4 +1,4 @@
-import type { Home, Project, Report, VersionDetail } from './types'
+import type { CheckResult, Home, Project, Report, VersionDetail } from './types'
 
 export class ApiError extends Error {
   code: string
@@ -40,5 +40,7 @@ export const api = {
   version: (id: string) => request<VersionDetail>('GET', `/versions/${id}`),
   restore: (versionId: string) => request<{ version_id: string }>('POST', `/versions/${versionId}/restore`),
   report: (versionId: string, report: Report) => request<void>('POST', `/versions/${versionId}/reports`, report),
+  reportTests: (versionId: string, results: CheckResult[]) =>
+    request<void>('POST', `/versions/${versionId}/tests`, { results }),
   stop: (runId: string) => request<void>('POST', `/runs/${runId}/stop`),
 }

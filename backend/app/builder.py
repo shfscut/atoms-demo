@@ -45,13 +45,14 @@ async def _run_node(script: str, payload: dict) -> dict | None:
     return json.loads(stdout) if process.returncode == 0 else None
 
 
-async def build(files: Files) -> BuildResult:
+async def build(files: Files, types: bool = True) -> BuildResult:
+    """Checks and bundles the app. `types` also runs the TypeScript checker."""
     if len(files) > MAX_FILES:
         return _failed(f"文件太多：{len(files)} 个，最多 {MAX_FILES} 个")
     if sum(len(code.encode()) for code in files.values()) > MAX_BYTES:
         return _failed("文件总大小超过 500 KB")
     try:
-        output = await _run_node("build.mjs", {"files": files})
+        output = await _run_node("build.mjs", {"files": files, "types": types})
     except TimeoutError:
         return _failed("打包超时")
     if output is None:

@@ -195,3 +195,10 @@ async def test_steps_appear_while_the_file_is_being_written(monkeypatch):
     assert result.files == {"/src/App.tsx": "ab"}
     assert seen_midway == [("write", "/src/App.tsx")]
     assert steps == [("write", "/src/App.tsx")]
+
+
+async def test_failed_tests_may_be_the_fault_of_the_test(run):
+    model = fake(AIMessage("应用没有问题"))
+    await run(task("repair", files={"/src/App.tsx": APP}, error="- 能添加：没有看到“买菜”", failed_tests=True), model)
+    prompt = text_of(model.seen[0])
+    assert "没有看到“买菜”" in prompt and "不要修改任何文件" in prompt and "应用出错了" not in prompt

@@ -4,6 +4,7 @@ from app.builder import Files
 from app.models import ErrorInfo, Run, VersionStatus
 
 MAX_REPAIRS = 3
+MAX_TEST_REPAIRS = 2  # Fewer, because the app already runs and the test itself may be wrong.
 
 
 def after_failure(repair_count: int) -> Literal["repair", "fail"]:

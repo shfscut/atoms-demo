@@ -8,7 +8,7 @@ from app import seed
 from app.main import create_app
 from app.models import Message, Project, Run, RunStatus, Version
 from app.runs.manager import RunManager
-from tests.helpers import APP, FakeAlex, fake_break, fake_build, until
+from tests.helpers import APP, FakeAlex, fake_break, fake_build, get, until, versions_of
 
 FILES = APP | {"/SPEC.md": "# 贪吃蛇"}
 EXAMPLE = {
@@ -103,3 +103,20 @@ async def test_copies_are_limited_by_ip(visitor, settings):
         visitor.cookies.clear()  # A new session each time must not help.
         codes.append((await visitor.post("/api/projects/example-snake/copy")).status_code)
     assert codes == [201, 201, 429]
+
+
+async def test_a_changed_example_is_updated_in_place(seeded, db, tmp_path, visitor):
+    copy_id = (await visitor.post("/api/projects/example-snake/copy")).json()["project_id"]
+    fixed = FILES | {"/src/App.tsx": "export default () => 'fixed'"}
+
+    (tmp_path / "snake.json").write_text(json.dumps(EXAMPLE | {"files": fixed | {"/src/App.tsx": "BAD"}}))
+    await seed.seed_examples(db)
+    assert (await get(Version, "example-snake-v1")).files == FILES  # One that does not build changes nothing.
+
+    (tmp_path / "snake.json").write_text(json.dumps(EXAMPLE | {"files": fixed}))
+    await seed.seed_examples(db)
+    version = await get(Version, "example-snake-v1")
+    assert (version.files, version.js, version.status) == (fixed, "js:" + fixed["/src/App.tsx"], "ok")
+    assert await db.scalar(select(func.count()).select_from(Version).where(Version.project_id == "example-snake")) == 1
+    [copied] = await versions_of(copy_id)
+    assert copied.files == FILES  # What visitors made their own stays as it is.

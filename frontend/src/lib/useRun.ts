@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api, ApiError } from './api'
-import { activeRun, applyEvent } from './project'
+import { activeRun, applyEvent, mergeSnapshot } from './project'
 import type { Project, RunEvent } from './types'
 
-const TYPES: RunEvent['type'][] = ['status', 'step', 'message', 'version', 'error', 'done']
+const TYPES: RunEvent['type'][] = ['status', 'step', 'message', 'version', 'error', 'tests', 'done']
 const RETRY_MS = 2000
 
 /** Follows a run's events after `after` until it is done. Returns a function that stops following. */
@@ -43,7 +43,8 @@ export function useRun(projectId: string) {
 
   const refresh = useCallback(async () => {
     try {
-      setProject(await api.project(projectId))
+      const loaded = await api.project(projectId)
+      setProject(shown => mergeSnapshot(shown, loaded))
       setError(null)
     } catch (e) {
       setError(e as ApiError)

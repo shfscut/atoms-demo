@@ -12,7 +12,8 @@ import { api, ApiError } from '@/lib/api'
 import { clearAppData, copyAppData } from '@/lib/appData'
 import { canRestore, chooseVersion, restoredSince } from '@/lib/project'
 import { navigate } from '@/lib/route'
-import { draftSpec, lastError, MAX_REPAIRS } from '@/lib/steps'
+import { checkingFunctions, draftSpec, failedTests, lastError, MAX_REPAIRS } from '@/lib/steps'
+import { useChecks } from '@/lib/useChecks'
 import { useRun } from '@/lib/useRun'
 import { useVersion } from '@/lib/useVersion'
 import type { Project, Run } from '@/lib/types'
@@ -22,11 +23,13 @@ const TONE = { ok: 'bg-ok-soft text-ok', bad: 'bg-bad-soft text-bad', run: 'bg-r
 
 function badge(project: Project, run?: Run): [keyof typeof TONE, string] | null {
   if (run && run.repair_count > 0 && run.status !== 'verifying') return ['run', `正在修复 ${run.repair_count}/${MAX_REPAIRS}`]
+  if (run && checkingFunctions(run)) return ['run', '正在测试功能']
   if (run) return ['run', { queued: '排队中', working: '正在开发', building: '正在打包', verifying: '正在验证' }[run.status as 'queued']]
   if (restoredSince(project)) return ['ok', '运行正常']
   const last = project.runs.at(-1)
   if (last?.status === 'failed' && lastError(last)) return ['bad', '修复未成功']
   const version = chooseVersion(project)
+  if (last?.status === 'succeeded' && failedTests(last)) return ['run', '部分功能未通过测试']
   if (last?.status === 'succeeded' && lastError(last)) return ['ok', '已自动修复']
   if (version?.status === 'ok') return ['ok', '运行正常']
   if (version?.status === 'unverified') return ['run', '未能验证']
@@ -35,6 +38,7 @@ function badge(project: Project, run?: Run): [keyof typeof TONE, string] | null 
 
 export function Workspace({ projectId }: { projectId: string }) {
   const { project, run, error, refresh } = useRun(projectId)
+  useChecks(run)
   const latest = project ? chooseVersion(project) : null
   const [viewedId, setViewedId] = useState<string | null>(null)
   // A new version has to run to be verified, so it takes over from the one being viewed.

@@ -9,7 +9,7 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Annotated, Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -18,6 +18,7 @@ from app import events
 from app.agents.alex import HISTORY_LIMIT, AlexResult, AlexTask
 from app.agents.emma import EmmaResult
 from app.agents.llm import ModelUnavailable, Usage
+from app.agents.tina import Checklist, TinaResult
 from app.builder import BuildResult, Files
 from app.db import session_factory
 from app.limits import LimitReached, check_auto_repair, check_limits, check_site_cost, cost_cny, lock_limits
@@ -36,11 +37,14 @@ from app.models import (
     _cut,
     add_version,
 )
-from app.runs.rules import MAX_REPAIRS, after_failure, has_changes, initial_repair_count, same_error
+from app.runs.rules import MAX_REPAIRS, MAX_TEST_REPAIRS, after_failure, has_changes, initial_repair_count, same_error
 
 log = logging.getLogger(__name__)
 
 SPEC = "/SPEC.md"
+TESTS = "/TESTS.json"
+OURS = (SPEC, TESTS)  # Kept with each version, but not part of the app.
+TINA_TIMEOUT = 120
 USER_MESSAGES = {RunKind.repair: "", RunKind.break_: "", RunKind.retry: "再试一次"}  # Others use the prompt.
 
 
@@ -64,6 +68,17 @@ class Report(BaseModel):
     app_data: Annotated[str, _cut(4000)] | None = None
 
 
+class CheckResult(BaseModel):
+    ok: bool
+    detail: Annotated[str, _cut(800)] = ""
+
+
+class CheckReport(BaseModel):
+    """What the browser saw when it ran the functional tests of a version, in their order."""
+
+    results: Annotated[list[CheckResult], Field(max_length=20)]
+
+
 class _Failed(Exception):
     """Ends the run as failed with a reason for the user."""
 
@@ -82,6 +97,10 @@ class _Job:
     repair_count: int = 0
     reply: str = ""
     work_left: float = 0
+    write_tests: bool = False
+    spec_changed: bool = False
+    test_repairs: int = 0
+    accepted: str | None = None  # What to tell the user about the newest version that runs. Set once there is one.
 
 
 @dataclass
@@ -113,7 +132,9 @@ class RunManager:
         build: Callable[[Files], Awaitable[BuildResult]],
         break_app: Callable[[Files, str], Awaitable[Files | None]] | None = None,
         run_emma: Callable[..., Awaitable[EmmaResult]] | None = None,
+        run_tina: Callable[..., Awaitable[TinaResult]] | None = None,
         verify_timeout: float = 60,
+        tests_timeout: float = 120,
         work_timeout: float = 600,
         concurrency: int = 3,
     ):
@@ -121,11 +142,14 @@ class RunManager:
         self._build = build
         self._break_app = break_app
         self._run_emma = run_emma
+        self._run_tina = run_tina
         self._verify_timeout = verify_timeout
+        self._tests_timeout = tests_timeout
         self._work_timeout = work_timeout
         self._slots = asyncio.Semaphore(concurrency)
         self._tasks: dict[str, asyncio.Task] = {}
         self._verdicts: dict[str, asyncio.Future[Report]] = {}  # by version id
+        self._test_reports: dict[str, asyncio.Future[CheckReport]] = {}  # by version id
         self._spending: defaultdict[str, _Spending] = defaultdict(_Spending)
 
     # Entry points
@@ -233,6 +257,12 @@ class RunManager:
         elif error and before != VersionStatus.pending:
             await self._repair_finished_version(version_id, before, error, report.app_data, ip_hash)
 
+    def report_tests(self, version_id: str, report: CheckReport) -> None:
+        """Handles the results of the functional tests. Late, repeated and unknown reports are ignored."""
+        waiting = self._test_reports.get(version_id)
+        if waiting and not waiting.done():
+            waiting.set_result(report)
+
     async def _repair_finished_version(
         self, version_id: str, status: VersionStatus, error: ErrorInfo, app_data: str | None, ip_hash: str
     ) -> None:
@@ -312,6 +342,7 @@ class RunManager:
             source=VersionSource.generate,
             repair_count=run.repair_count,
             work_left=self._work_timeout,
+            write_tests=run.kind in (RunKind.generate, RunKind.edit, RunKind.retry),
         )
         if run.kind == RunKind.edit:
             job.source = VersionSource.edit
@@ -324,28 +355,54 @@ class RunManager:
             if not await self._break(job, run.last_files):
                 return
 
+        try:
+            if not await self._attempts(job):
+                return
+        except (_Failed, ModelUnavailable) as error:
+            # An app that runs is worth more than one more repair of its tests.
+            if job.accepted is None:
+                raise
+            log.warning("Run %s keeps the last version that runs: %s", run.id, error)
+
+        reply = job.accepted
+        if run.kind == RunKind.repair:
+            # Only loading was checked, not what the user did when it crashed.
+            reply = f"{reply}\n\n已修复，请重试刚才的操作。".strip()
+        await self._say(job, "alex", reply)
+
+    async def _attempts(self, job: _Job) -> bool:
+        """Develops and repairs until a version is accepted. Returns False if there is nothing more to say."""
         while True:
             built = await self._develop(job)
             if built is None and job.error is None:
                 await self._say(job, "alex", job.reply or "没有需要修改的地方。")
-                return
+                return False
+            if built is None and job.error.kind == "test":
+                # Alex found the app right and the test wrong. The user should know why.
+                if job.accepted is None:  # Only a retry starts with a failed test.
+                    job.accepted = job.reply
+                elif job.reply:
+                    job.accepted = f"{job.accepted}\n\n检查后没有修改：{job.reply}"
+                return True
             if built is None:  # The repair changed nothing, so the error is still there.
                 await self._next_attempt(job, job.error, job.app_data)
-            elif not built.ok:
+                continue
+            if not built.ok:
                 await self._next_attempt(job, _build_error(built.error), None)
-            else:
-                report = await self._verify(job, built)
-                if report.result == "ok":
-                    break
-                if report.result == "no_signal":
-                    await self._finish(run.id, RunStatus.unverified)
-                    return
+                continue
+            report = await self._verify(job, built)
+            if report.result == "no_signal":
+                await self._finish(job.run_id, RunStatus.unverified)
+                return False
+            if report.result == "error":
                 await self._next_attempt(job, report.error or ErrorInfo(kind="runtime"), report.app_data)
-
-        if run.kind == RunKind.repair:
-            # Only loading was checked, not what the user did when it crashed.
-            job.reply = f"{job.reply}\n\n已修复，请重试刚才的操作。".strip()
-        await self._say(job, "alex", job.reply)
+                continue
+            failed = await self._test(job)
+            job.accepted = _with_failures(job.reply, failed)
+            if not failed or job.test_repairs >= MAX_TEST_REPAIRS or job.repair_count >= MAX_REPAIRS:
+                return True
+            job.test_repairs += 1
+            await self._next_attempt(job, _test_error(failed), None)
 
     async def _break(self, job: _Job, files: Files) -> bool:
         """Runs a damaged version until one crashes. Returns False if the run is already over."""
@@ -428,7 +485,8 @@ class RunManager:
                         if job.source != VersionSource.generate and not has_changes(before, job.files):
                             return None
                     await self._set_status(job, RunStatus.building, last_files=job.files)
-                    return await self._build(job.files)
+                    # Damaged code has type errors, but it has to reach the browser to crash there.
+                    return await self._build(job.files, types=write)
             except TimeoutError as error:
                 raise _Failed("开发超时") from error
             finally:
@@ -449,7 +507,7 @@ class RunManager:
         if result.spec is None:
             await step("unchanged")
         else:
-            job.files = job.files | {SPEC: result.spec}
+            job.files, job.spec_changed = job.files | {SPEC: result.spec}, True
             await step("spec", content=result.spec)  # The page shows it while Alex is still working.
 
     async def _write_code(self, job: _Job) -> None:
@@ -457,7 +515,7 @@ class RunManager:
             await events.emit(job.run_id, "step", {"agent": "alex", "action": action, "path": path})
 
         spec = job.files.get(SPEC)
-        source = {path: code for path, code in job.files.items() if path != SPEC}
+        source = {path: code for path, code in job.files.items() if path not in OURS}
         task = AlexTask(
             mode="repair" if job.error else "edit" if source else "generate",
             prompt=job.prompt,
@@ -466,10 +524,70 @@ class RunManager:
             history=job.history,
             error=_describe(job.error) if job.error else None,
             app_data=job.app_data,
+            failed_tests=job.error is not None and job.error.kind == "test",
         )
         result = await self._run_alex(task, on_step, lambda model, usage: self._spend(job.run_id, model, usage))
-        job.files = result.files | ({SPEC: spec} if spec else {})
+        job.files = result.files | {path: job.files[path] for path in OURS if path in job.files}
         job.reply = result.reply
+
+    async def _write_tests(self, job: _Job) -> None:
+        """Turns the spec into functional tests. This takes a while, so it waits until the visitor can use the app.
+
+        Repairs keep the tests they have to pass. An edit that leaves the spec alone keeps them too, as a regression test.
+        """
+        spec, current = job.files.get(SPEC), job.files.get(TESTS)
+        if not (self._run_tina and job.write_tests and spec) or (current and not job.spec_changed):
+            return
+
+        async def step(action: str) -> None:
+            await events.emit(job.run_id, "step", {"agent": "tina", "action": action, "path": TESTS})
+
+        await step("start")
+        source = {path: code for path, code in job.files.items() if path not in OURS}
+        try:
+            async with self._slots, asyncio.timeout(TINA_TIMEOUT):
+                result = await self._run_tina(
+                    spec, source, current, lambda model, usage: self._spend(job.run_id, model, usage)
+                )
+        except (ModelUnavailable, TimeoutError):
+            result = None
+        job.spec_changed = False
+        if result is None or result.checklist is None:
+            # Tests of an older spec would report failures that are none.
+            job.files = {path: code for path, code in job.files.items() if path != TESTS}
+        else:
+            job.files = job.files | {TESTS: result.checklist.model_dump_json(exclude_defaults=True)}
+        async with session_factory()() as db:
+            await db.execute(update(Version).where(Version.id == job.base_version_id).values(files=job.files))
+            await db.commit()
+        await step("tests" if TESTS in job.files else "failed")
+
+    async def _test(self, job: _Job) -> list[tuple[str, str]]:
+        """Has the browser run the functional tests of the version it just verified. Returns name and detail of failures."""
+        await self._write_tests(job)
+        checklist = _checklist(job.files)
+        if checklist is None or not (checklist.checks or checklist.manual):
+            return []
+        version_id, names = job.base_version_id, [check.name for check in checklist.checks]
+        report = None
+        if names:
+            waiting = self._test_reports[version_id] = asyncio.get_running_loop().create_future()
+            try:
+                await events.emit(job.run_id, "tests", {"state": "start", "version_id": version_id, "count": len(names)})
+                report = await asyncio.wait_for(waiting, self._tests_timeout)
+            except TimeoutError:
+                pass  # The page was closed or stayed in the background.
+            finally:
+                del self._test_reports[version_id]
+        if report and len(report.results) != len(names):
+            report = None
+        results = [
+            {"name": name, "ok": result.ok, "detail": result.detail}
+            for name, result in zip(names, report.results if report else [])
+        ]
+        data = {"state": "done", "version_id": version_id, "count": len(names), "results": results}
+        await events.emit(job.run_id, "tests", data | {"manual": checklist.manual})
+        return [(r["name"], r["detail"]) for r in results if not r["ok"]]
 
     async def _verify(self, job: _Job, built: BuildResult) -> Report:
         """Creates the version and waits for the browser to run it."""
@@ -569,6 +687,25 @@ class RunManager:
 
 def _build_error(output: str) -> ErrorInfo:
     return ErrorInfo(kind="build", name="打包失败", message=output, stack=output)
+
+
+def _checklist(files: Files) -> Checklist | None:
+    try:
+        return Checklist.model_validate_json(files[TESTS]) if TESTS in files else None
+    except ValidationError:
+        return None
+
+
+def _test_error(failed: list[tuple[str, str]]) -> ErrorInfo:
+    text = "\n".join(f"- {name}：{detail}" for name, detail in failed)
+    return ErrorInfo(kind="test", name="功能测试没有通过", message=text, stack=text)
+
+
+def _with_failures(reply: str, failed: list[tuple[str, str]]) -> str:
+    if not failed:
+        return reply
+    names = "\n".join(f"- {name}" for name, _ in failed)
+    return f"{reply}\n\n应用可以使用，但这些功能没有通过自动测试，请留意：\n{names}".strip()
 
 
 def _describe(error: ErrorInfo) -> str:

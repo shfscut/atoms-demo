@@ -36,18 +36,23 @@ async def _add_run(db: AsyncSession, project: Project, version: Version, run: Ru
 
 
 async def seed_examples(db: AsyncSession) -> None:
-    """Adds the examples that are not in the database yet."""
+    """Adds the examples that are not in the database yet, and updates those whose files have changed since."""
     if not await db.get(Session, OWNER):
         db.add(Session(id=OWNER))
         await db.commit()
     for path in sorted(EXAMPLES.glob("*.json")):
         example = json.loads(path.read_text())
         name = f"example-{example['key']}"
-        if await db.get(Project, name):
+        version = await db.get(Version, f"{name}-v1", populate_existing=True)
+        if version and version.files == example["files"]:
             continue
         built = await build(example["files"])
         if not built.ok:
             log.error("Example %s does not build: %s", path.name, built.error)
+            continue
+        if version:
+            version.files, version.js, version.css = example["files"], built.js, built.css
+            await db.commit()
             continue
         await _add_run(
             db,

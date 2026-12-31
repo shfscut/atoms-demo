@@ -64,6 +64,7 @@ class AlexTask:
     history: list[tuple[str, str]] = field(default_factory=list)
     error: str | None = None
     app_data: str | None = None
+    failed_tests: bool = False  # The error comes from functional tests, not from a crash.
 
 
 @dataclass
@@ -105,10 +106,18 @@ def _prompt(task: AlexTask) -> str:
     else:
         if task.prompt:
             parts.append(f"用户最初的要求（供参考）：\n{task.prompt}")
-        parts.append(_data("应用出错了，错误信息", task.error or "未知错误"))
+        title = "应用能运行，但有功能测试没有通过" if task.failed_tests else "应用出错了，错误信息"
+        parts.append(_data(title, task.error or "未知错误"))
         if task.app_data:
             parts.append(_data("出错时应用保存在 localStorage 的数据", task.app_data))
-        parts.append("请找到原因并修好这个错误。只做必要的修改，不要删减已有功能。")
+        if task.failed_tests:
+            parts.append(
+                "请对照需求文档判断原因。如果是应用不符合需求，就修好它，只做必要的修改，不要删减已有功能；"
+                "不要为了通过测试而写特殊处理。文档写明了具体的数值或文字，而应用显示的不一样，就是应用的问题。"
+                "只有确认应用已经符合文档、是测试本身写错了，才不要修改任何文件，并用一句话告诉用户为什么。"
+            )
+        else:
+            parts.append("请找到原因并修好这个错误。只做必要的修改，不要删减已有功能。")
     return "\n\n".join(parts)
 
 

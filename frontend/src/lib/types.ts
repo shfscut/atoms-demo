@@ -8,15 +8,37 @@ export type VersionStatus = 'pending' | 'ok' | 'error' | 'unverified'
 export type VersionSource = 'generate' | 'edit' | 'repair' | 'break' | 'restore'
 
 export interface AppError { name: string; message: string; stack: string }
-export interface ErrorInfo extends AppError { kind: 'build' | 'runtime' | 'blank' }
+export interface ErrorInfo extends AppError { kind: 'build' | 'runtime' | 'blank' | 'test' }
 export interface Report { result: 'ok' | 'error' | 'no_signal'; error?: ErrorInfo; app_data?: string }
+
+/** What a generated app sends out of its iframe. */
+export type AppMessage = { source: 'atoms-app' } & (
+  | { type: 'loaded'; empty: boolean }
+  | ({ type: 'error' } & AppError)
+  | { type: 'storage'; data: Record<string, string> }
+  | { type: 'tested'; detail: string; data: Record<string, string> }
+)
+
+export interface Step {
+  action: 'click' | 'fill' | 'press' | 'wait' | 'see' | 'not_see' | 'reload'
+  target?: string
+  value?: string
+  near?: string
+}
+export interface Check { name: string; steps: Step[] }
+export interface Checklist { checks?: Check[]; manual?: string[] }
+export interface CheckResult { ok: boolean; detail: string }
+export type TestsEvent =
+  | { state: 'start'; version_id: string; count: number }
+  | { state: 'done'; version_id: string; count: number; results: (CheckResult & { name: string })[]; manual: string[] }
 
 export type RunEvent = { seq: number } & (
   | { type: 'status'; data: { status: RunStatus; repair_count: number } }
-  | { type: 'step'; data: { agent: 'alex' | 'emma'; action: string; path: string; content?: string } }
+  | { type: 'step'; data: { agent: 'alex' | 'emma' | 'tina'; action: string; path: string; content?: string } }
   | { type: 'message'; data: { role: string; content: string } }
   | { type: 'version'; data: { id: string; number: number; source: VersionSource; status: VersionStatus } }
   | { type: 'error'; data: { kind: ErrorInfo['kind']; name: string; message: string } }
+  | { type: 'tests'; data: TestsEvent }
   | { type: 'done'; data: { status: RunStatus; reason: string | null } }
 )
 

@@ -81,5 +81,6 @@ async def test_break_app():
     broken = await builder.break_app(files, "hook")
     assert broken["/src/App.tsx"] != source and "useState(0)" in broken["/src/App.tsx"]
     assert {**broken, "/src/App.tsx": source} == files
-    assert (await builder.build(broken)).ok
+    assert (await builder.build(broken, types=False)).ok
+    assert "useState" in (await builder.build(broken)).error
     assert await builder.break_app({"/src/App.tsx": "export default 1"}, "throw") is None

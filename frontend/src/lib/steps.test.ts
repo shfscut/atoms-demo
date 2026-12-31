@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { describeRun, draftSpec, lastError } from './steps'
+import { checkingFunctions, describeRun, draftSpec, failedTests, lastError, openCrash, testing } from './steps'
 import type { Run, RunEvent, RunStatus } from './types'
 
 const run = (status: RunStatus, ...events: [string, object][]): Run => ({
@@ -114,4 +114,37 @@ test.each([['unchanged', 'ok', '需求文档无需更新'], ['failed', 'bad', '�
   const r = run('working', status('working'), emma('start'), emma(action), step('write', '/src/App.tsx'))
   expect(describeRun(r)[0].lines).toEqual([{ state, text }])
   expect(describeRun(r)[1].who).toBe('Alex')
+})
+
+const tina = (action: string): [string, object] => ['step', { agent: 'tina', action, path: '/TESTS.json' }]
+const started: [string, object] = ['tests', { state: 'start', version_id: 'v', count: 2 }]
+const finished = (ok: boolean, manual: string[] = []): [string, object] => ['tests', {
+  state: 'done', version_id: 'v', count: 2, manual, results: [{ name: '能添加', ok: true, detail: '' }, { name: '能删除', ok, detail: ok ? '' : '没有看到\n当时页面上的文字：…' }],
+}]
+
+test('Tina writes the tests and the browser runs them', () => {
+  const writing = run('verifying', status('working'), version('pending'), status('verifying'), version('ok'), tina('start'))
+  expect(describeRun(writing).at(-1)).toEqual({ who: 'Tina', note: '测试工程师', lines: [{ state: 'run', text: '正在写功能测试，你可以先用起来' }] })
+
+  const running = run('verifying', status('working'), version('pending'), status('verifying'), version('ok'), tina('start'), tina('tests'), started)
+  expect(testing(running)?.version_id).toBe('v')
+  expect(describeRun(running).at(-1)!.lines).toEqual([{ state: 'ok', text: '写好功能测试' }, { state: 'run', text: '正在测试 2 项功能' }])
+  expect([writing, running].map(checkingFunctions)).toEqual([true, true])
+  expect(checkingFunctions(run('verifying', version('pending')))).toBe(false)
+
+  const done = run('succeeded', version('ok'), started, finished(true, ['颜色']), ['message', { role: 'alex', content: '做好了' }], ['done', { status: 'succeeded', reason: null }])
+  expect([testing(done), failedTests(done)]).toEqual([null, false])
+  expect(describeRun(done).map(b => b.who)).toEqual(['Alex', 'Tina', 'Alex'])
+  expect(describeRun(done)[1].lines.map(l => l.text)).toEqual(['能添加', '能删除', '需要你自己看一下：颜色'])
+  expect(describeRun(done)[2].reply).toBe('做好了')
+})
+
+test('a failed test is not a crash, so the app stays open during the repair', () => {
+  const failed: [string, object] = ['error', { kind: 'test', name: '功能测试没有通过', message: '- 能删除' }]
+  const r = run('working', status('working'), crash, version('ok'), started, finished(false), failed, status('working', 1))
+  expect(openCrash(r)).toBeNull()
+  expect(failedTests(r)).toBe(true)
+  expect(describeRun(r).filter(b => b.who === 'Tina')[0].lines[1]).toEqual({ state: 'bad', text: '能删除', detail: '没有看到' })
+  expect(lastError(run('working', failed))).toBeNull()
+  expect(openCrash(run('working', version('ok'), crash))).toBe('TypeError: x is undefined')
 })

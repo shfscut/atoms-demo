@@ -2,17 +2,11 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { loadAppData, saveAppData } from '@/lib/appData'
 import { canRestore, chooseVersion, isActive } from '@/lib/project'
-import { describeRun, lastError, MAX_REPAIRS } from '@/lib/steps'
-import type { AppError, Project, Report, Version, VersionDetail } from '@/lib/types'
+import { describeRun, MAX_REPAIRS, openCrash } from '@/lib/steps'
+import type { AppMessage, Project, Report, Version, VersionDetail } from '@/lib/types'
 import type { useVersion } from '@/lib/useVersion'
 import { buildSrcdoc, SANDBOX } from '@/preview/srcdoc'
 import { createVerifier } from '@/preview/verifier'
-
-type AppMessage = { source: 'atoms-app' } & (
-  | { type: 'loaded'; empty: boolean }
-  | ({ type: 'error' } & AppError)
-  | { type: 'storage'; data: Record<string, string> }
-)
 
 // Set while an app is starting. If it is still there on the next visit, the app froze the page last time.
 const startingKey = (versionId: string) => `starting:${versionId}`
@@ -101,7 +95,7 @@ export function Preview({ project, viewed, loaded, onReport }: PreviewProps) {
   const run = project.runs.find(isActive)
   const lastRun = project.runs.at(-1)
   // A crashed app is taken down until the next version arrives. If none does, the old one starts afresh.
-  const crash = run && !viewed && version?.status !== 'pending' ? lastError(run) : null
+  const crash = run && !viewed && version?.status !== 'pending' ? openCrash(run) : null
   const repairing = crash !== null
   const id = version?.id
   const { detail, error, attempt, reload } = loaded

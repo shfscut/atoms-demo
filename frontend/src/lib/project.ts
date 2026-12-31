@@ -27,6 +27,14 @@ export function applyEvent(project: Project, runId: string, event: RunEvent): Pr
   return { ...project, versions, current_version_id, runs: project.runs.map(r => (r === run ? next : r)) }
 }
 
+/** Takes over a project loaded from the server, keeping live events that arrived while it was on its way. */
+export function mergeSnapshot(shown: Project | null, loaded: Project): Project {
+  let merged = loaded
+  for (const run of shown?.id === loaded.id ? shown.runs : [])
+    for (const event of run.events) merged = applyEvent(merged, run.id, event)
+  return merged
+}
+
 /** The version the preview should show. */
 export function chooseVersion({ versions, runs, current_version_id }: Project): Version | null {
   const pending = versions.find(v => v.status === 'pending')

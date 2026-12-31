@@ -31,7 +31,7 @@ class FakeAlex:
         return AlexResult(files=step, reply=f"回复{len(self.tasks)}", usage=Usage())
 
 
-async def fake_build(files):
+async def fake_build(files, types=True):
     if "/src/App.tsx" not in files:
         return BuildResult(ok=False, error="缺少 /src/App.tsx")
     code = files["/src/App.tsx"]

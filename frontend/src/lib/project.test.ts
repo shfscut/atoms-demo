@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { applyEvent, chooseVersion, restoredSince } from './project'
+import { applyEvent, chooseVersion, mergeSnapshot, restoredSince } from './project'
 import type { Project, RunEvent, Version } from './types'
 
 const version = (number: number, status: Version['status'], source: Version['source'] = 'edit'): Version => ({
@@ -62,4 +62,15 @@ test('a restored version is newer than the failed run before it', () => {
   expect(restoredSince(p)).toBe(true)
   p.runs[0].created_at = '2026-01-03T00:00:00Z'
   expect(restoredSince(p)).toBe(false)
+})
+
+test('a snapshot that is older than the live events does not undo them', () => {
+  const pending = event(1, 'version', { id: 'v1', number: 1, source: 'generate', status: 'pending' })
+  const snapshot = applyEvent(project(), 'r1', pending)
+  const live = applyEvent(snapshot, 'r1', event(2, 'version', { id: 'v1', number: 1, source: 'generate', status: 'ok' }))
+  const merged = mergeSnapshot(live, snapshot)
+  expect(merged.runs[0].events.map(e => e.seq)).toEqual([1, 2])
+  expect([merged.versions[0].status, merged.current_version_id]).toEqual(['ok', 'v1'])
+  expect(mergeSnapshot(snapshot, live)).toEqual(live)
+  expect(mergeSnapshot(null, live)).toBe(live)
 })
