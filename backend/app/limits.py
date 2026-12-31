@@ -10,8 +10,9 @@ from starlette.requests import Request
 
 from app.agents.llm import Usage
 from app.config import get_settings
-from app.models import Run, RunKind
+from app.models import ACTIVE, Run, RunKind
 
+LOCK = 1  # Any fixed number. It names the database lock that `lock_limits` takes.
 COUNTED = (RunKind.generate, RunKind.edit, RunKind.break_, RunKind.retry)
 
 
@@ -31,10 +32,23 @@ async def _count(db: AsyncSession, *conditions) -> int:
     return await db.scalar(select(func.count()).select_from(Run).where(_today(), *conditions))
 
 
-async def _check_site_cost(db: AsyncSession) -> None:
+async def lock_limits(db: AsyncSession) -> None:
+    """Makes others wait until this transaction ends, so that counting and adding happen as one step."""
+    await db.execute(select(func.pg_advisory_xact_lock(LOCK)))
+
+
+async def check_site_cost(db: AsyncSession, in_flight: Decimal) -> None:
+    """`in_flight` is what the unfinished runs have cost so far. It is not in the database yet."""
     spent = await db.scalar(select(func.coalesce(func.sum(Run.cost_cny), 0)).where(_today()))
-    if spent >= get_settings().site_cost_cny:
+    if spent + in_flight >= get_settings().site_cost_cny:
         raise LimitReached("今天全站的额度已用完，明天 0 点恢复")
+
+
+async def _check_site(db: AsyncSession, in_flight: Decimal) -> None:
+    await check_site_cost(db, in_flight)
+    active = await db.scalar(select(func.count()).select_from(Run).where(Run.status.in_(ACTIVE)))
+    if active >= get_settings().max_active_runs:
+        raise LimitReached("现在使用的人太多，请稍后再试")
 
 
 async def remaining(db: AsyncSession, session_id: str) -> int:
@@ -42,17 +56,28 @@ async def remaining(db: AsyncSession, session_id: str) -> int:
     return max(0, get_settings().runs_per_session - used)
 
 
-async def check_limits(db: AsyncSession, session_id: str, ip_hash: str) -> None:
-    await _check_site_cost(db)
+async def check_limits(db: AsyncSession, session_id: str, ip_hash: str, in_flight: Decimal = Decimal(0)) -> None:
+    await _check_site(db, in_flight)
     by_ip = await _count(db, Run.ip_hash == ip_hash, Run.kind.in_(COUNTED))
     if by_ip >= get_settings().runs_per_ip or await remaining(db, session_id) == 0:
         raise LimitReached("今天的次数已用完，明天 0 点恢复")
 
 
-async def check_auto_repair(db: AsyncSession, session_id: str, ip_hash: str) -> None:
-    await _check_site_cost(db)
-    if await _count(db, Run.session_id == session_id, Run.kind == RunKind.repair) >= get_settings().auto_repairs_per_session:
+async def check_auto_repair(
+    db: AsyncSession, session_id: str, ip_hash: str, in_flight: Decimal = Decimal(0)
+) -> None:
+    await _check_site(db, in_flight)
+    settings = get_settings()
+    by_session = await _count(db, Run.session_id == session_id, Run.kind == RunKind.repair)
+    # A session is free to create, so a forged crash report could otherwise start repairs without end.
+    by_ip = await _count(db, Run.ip_hash == ip_hash, Run.kind == RunKind.repair)
+    if by_session >= settings.auto_repairs_per_session or by_ip >= settings.auto_repairs_per_ip:
         raise LimitReached("今天的自动修复次数已用完，明天 0 点恢复")
+
+
+async def check_copies(db: AsyncSession, ip_hash: str) -> None:
+    if await _count(db, Run.ip_hash == ip_hash, Run.kind == RunKind.example) >= get_settings().copies_per_ip:
+        raise LimitReached("今天复制示例的次数已用完，明天 0 点恢复")
 
 
 def cost_cny(usage: Usage, model: str) -> Decimal:

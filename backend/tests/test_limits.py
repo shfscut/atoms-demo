@@ -97,3 +97,31 @@ def test_forwarded_ip_only_from_trusted_proxy(settings):
 def test_ip_is_hashed():
     assert "1.2.3.4" not in hash_ip("1.2.3.4")
     assert hash_ip("1.2.3.4") == hash_ip("1.2.3.4") != hash_ip("1.2.3.5")
+
+
+async def test_auto_repairs_are_also_limited_by_ip(db, owner, settings):
+    settings.auto_repairs_per_ip = 5
+    await add_runs(db, 5, kind=RunKind.repair)
+    with pytest.raises(LimitReached, match="自动修复"):
+        await check_auto_repair(db, owner.id, "ip")
+    await check_auto_repair(db, owner.id, "another")
+
+
+async def test_cost_of_running_work_counts(db, owner):
+    for check in (check_limits, check_auto_repair):
+        await check(db, owner.id, "x", in_flight=Decimal("19.99"))
+        with pytest.raises(LimitReached, match="全站"):
+            await check(db, owner.id, "x", in_flight=Decimal(20))
+
+
+async def test_too_many_runs_at_once(db, owner, settings):
+    settings.max_active_runs = 2
+    for _ in range(2):
+        project = Project(session_id=owner.id, title="p")
+        db.add(project)
+        await db.flush()
+        db.add(Run(project_id=project.id, session_id=owner.id, kind=RunKind.repair, ip_hash="ip"))
+    await db.commit()
+    for check in (check_limits, check_auto_repair):
+        with pytest.raises(LimitReached, match="稍后再试"):
+            await check(db, owner.id, "x")

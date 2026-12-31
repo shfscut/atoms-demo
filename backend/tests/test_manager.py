@@ -7,6 +7,7 @@ from sqlalchemy import func, select
 from app.agents.emma import EmmaResult
 from app.agents.llm import ModelUnavailable, Usage
 from app.db import session_factory
+from app.limits import LimitReached
 from app.models import ErrorInfo, Message, Project, Run, RunKind, RunStatus, Version, VersionSource, VersionStatus, add_version
 from app.runs.manager import CannotBreak, ProjectBusy, Report, RunManager
 from tests.helpers import APP, FINISHED, FakeAlex, current_of, events_of, fake_build, get, starter, until, versions_of
@@ -641,3 +642,23 @@ async def test_repair_skips_emma(make, project):
     await verifying(run)
     assert len(emma.calls) == 1
     assert {v.files["/SPEC.md"] for v in await versions_of(project.id)} == {"规格 1"}
+
+
+async def test_parallel_starts_cannot_pass_the_limit(make, owner, db, settings):
+    settings.runs_per_session = 3
+    manager = make()
+    projects = [Project(session_id=owner.id, title=str(i)) for i in range(8)]
+    db.add_all(projects)
+    await db.commit()
+    results = await asyncio.gather(*(starter(manager, p)() for p in projects), return_exceptions=True)
+    assert sum(isinstance(r, Run) for r in results) == 3
+    assert sum(isinstance(r, LimitReached) for r in results) == 5
+
+
+async def test_a_run_stops_when_the_site_budget_is_spent(make, project, settings):
+    settings.site_cost_cny = 3
+    manager = make({}, {}, APP)  # Each attempt costs 2.
+    run = await starter(manager, project)()
+    done = await until(run.id, *FINISHED)
+    assert (done.status, done.cost_cny) == (RunStatus.failed, 4)
+    assert "全站的额度已用完" in done.end_reason and len(manager.alex.tasks) == 2

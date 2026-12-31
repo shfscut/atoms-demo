@@ -6,6 +6,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import events
+from app.db import engine
 from app.main import create_app
 from app.models import Project, Run, RunStatus, add_version
 from app.runs.manager import RunManager
@@ -320,3 +321,57 @@ async def test_no_restore_during_a_run(clients):
     await until(run_id, RunStatus.verifying)
     response = await mine.post(f"/api/versions/{version_id}/restore")
     assert (response.status_code, response.json()["error"]["code"]) == (409, "busy")
+
+
+async def test_forged_crashes_on_copies_are_limited_by_ip(clients, db, settings):
+    settings.auto_repairs_per_ip = 1
+    codes = []
+    for client in clients:
+        _, version_id = await finished_project(client)
+        codes.append((await client.post(f"/api/versions/{version_id}/reports", json=CRASH)).status_code)
+    assert codes == [204, 429]
+
+
+async def test_restores_are_limited(clients, settings):
+    mine, _ = clients
+    settings.restores_per_project = 2
+    _, version_id = await finished_project(mine)
+    codes = [(await mine.post(f"/api/versions/{version_id}/restore")).status_code for _ in range(3)]
+    assert codes == [201, 201, 429]
+
+
+async def test_limited_visitor_leaves_no_empty_project(clients, settings):
+    mine, _ = clients
+    settings.runs_per_session = 0
+    assert (await mine.post("/api/projects", json={"prompt": "做一个应用"})).status_code == 429
+    assert (await mine.get("/api/projects")).json()["projects"] == []
+
+
+async def test_event_streams_hold_no_database_connection(clients, manager):
+    mine, _ = clients
+    _, run_id, _ = await generate(mine)
+    before = engine().pool.checkedout()
+    app = create_app(manager)
+    started, leave = asyncio.Event(), asyncio.Event()
+
+    async def receive():
+        await leave.wait()
+        return {"type": "http.disconnect"}
+
+    async def send(message):
+        if message["type"] == "http.response.body" and message.get("body"):
+            started.set()
+
+    cookie = "; ".join(f"{k}={v}" for k, v in mine.cookies.items()).encode()
+    scope = {
+        "type": "http", "asgi": {"version": "3.0", "spec_version": "2.0"}, "http_version": "1.1", "method": "GET",
+        "scheme": "http", "path": f"/api/runs/{run_id}/events", "raw_path": b"", "query_string": b"",
+        "root_path": "", "headers": [(b"cookie", cookie)], "client": ("1.1.1.1", 1), "server": ("test", 80),
+    }  # fmt: skip
+    task = asyncio.create_task(app(scope, receive, send))
+    await asyncio.wait_for(started.wait(), 5)
+    await asyncio.sleep(0.1)
+    held = engine().pool.checkedout() - before
+    leave.set()
+    await asyncio.wait_for(task, 5)
+    assert held == 0

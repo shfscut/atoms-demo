@@ -8,6 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.builder import build
+from app.limits import check_copies, lock_limits
 from app.models import Message, Project, Run, RunEvent, RunKind, RunStatus, Session, Version, VersionSource, VersionStatus
 
 log = logging.getLogger(__name__)
@@ -75,8 +76,10 @@ async def seed_examples(db: AsyncSession) -> None:
         await db.commit()
 
 
-async def copy_example(db: AsyncSession, example: Project, session_id: str) -> Project:
-    """Gives the visitor their own copy. It does not count as one of their runs."""
+async def copy_example(db: AsyncSession, example: Project, session_id: str, ip_hash: str) -> Project:
+    """Gives the visitor their own copy. It does not count as one of their runs, but has its own limit."""
+    await lock_limits(db)
+    await check_copies(db, ip_hash)
     version = await db.get(Version, example.current_version_id)
     run = await db.get(Run, version.run_id)
     rows = await db.scalars(select(RunEvent).where(RunEvent.run_id == run.id).order_by(RunEvent.seq))
@@ -97,7 +100,7 @@ async def copy_example(db: AsyncSession, example: Project, session_id: str) -> P
             kind=RunKind.example,
             status=RunStatus.succeeded,
             prompt=run.prompt,
-            ip_hash="",
+            ip_hash=ip_hash,
         ),
         events,
         reply,

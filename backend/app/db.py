@@ -9,7 +9,7 @@ from app.models import Base
 
 @lru_cache
 def engine() -> AsyncEngine:
-    return create_async_engine(get_settings().database_url, pool_pre_ping=True)
+    return create_async_engine(get_settings().database_url, pool_pre_ping=True, pool_size=10, max_overflow=20)
 
 
 @lru_cache

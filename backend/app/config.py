@@ -28,6 +28,10 @@ class Settings(BaseSettings):
     runs_per_session: int = 10
     runs_per_ip: int = 30
     auto_repairs_per_session: int = 20
+    auto_repairs_per_ip: int = 40
+    copies_per_ip: int = 30
+    restores_per_project: int = 20
+    max_active_runs: int = 20
     site_cost_cny: Decimal = Decimal(20)
 
     # CNY per million tokens: (input, output). Cached input is charged at the full input price,

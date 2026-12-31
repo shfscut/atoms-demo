@@ -94,3 +94,12 @@ async def test_only_examples_can_be_copied(visitor):
     copy_id = (await visitor.post("/api/projects/example-snake/copy")).json()["project_id"]
     for project_id in (copy_id, "nope"):
         assert (await visitor.post(f"/api/projects/{project_id}/copy")).status_code == 404
+
+
+async def test_copies_are_limited_by_ip(visitor, settings):
+    settings.copies_per_ip = 2
+    codes = []
+    for _ in range(3):
+        visitor.cookies.clear()  # A new session each time must not help.
+        codes.append((await visitor.post("/api/projects/example-snake/copy")).status_code)
+    assert codes == [201, 201, 429]

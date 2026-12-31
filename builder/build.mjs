@@ -31,7 +31,7 @@ class SourceError extends Error {}
 
 function checkFiles(files) {
   for (const [name, code] of Object.entries(files)) {
-    if (!VALID_PATH.test(name) || CONFIG_FILES.has(path.posix.basename(name))) throw new SourceError(`文件路径不允许：${name}`)
+    if (!VALID_PATH.test(name) || /\/node_modules\//i.test(name) || CONFIG_FILES.has(path.posix.basename(name))) throw new SourceError(`文件路径不允许：${name}`)
     if (name.endsWith('.css')) {
       const found = code.replace(/\/\*[\s\S]*?\*\//g, '').match(/@(plugin|config|import)\b/i)
       if (found) throw new SourceError(`CSS 不能使用 ${found[0]}：${name}`)
@@ -51,7 +51,7 @@ const guard = root => ({
   name: 'guard',
   setup(b) {
     b.onResolve({ filter: /.*/ }, a => {
-      if (a.kind === 'entry-point' || a.importer.includes(`${path.sep}node_modules${path.sep}`)) return
+      if (a.kind === 'entry-point' || a.importer.startsWith(path.join(here, 'node_modules') + path.sep)) return
       if (a.kind === 'url-token') return /^(data:|https?:|#)/.test(a.path) ? { path: a.path, external: true } : undefined
       if (ALLOWED_IMPORTS.has(a.path)) return
       if (a.path.startsWith('.') && path.resolve(a.resolveDir, a.path).startsWith(path.join(root, 'src'))) return

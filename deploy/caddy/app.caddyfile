@@ -1,4 +1,7 @@
 encode
+request_body {
+	max_size 1MB
+}
 header {
 	X-Content-Type-Options nosniff
 	X-Frame-Options SAMEORIGIN

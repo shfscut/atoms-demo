@@ -1,6 +1,8 @@
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.config import get_settings
+from app.limits import LimitReached
 from app.models import ACTIVE, Message, Project, Run, Version, VersionSource, VersionStatus, add_version
 from app.runs.manager import ProjectBusy
 
@@ -17,6 +19,9 @@ async def restore_version(db: AsyncSession, old: Version) -> Version:
     project = await db.scalar(select(Project).where(Project.id == old.project_id).with_for_update())
     if await db.scalar(select(Run.id).where(Run.project_id == project.id, Run.status.in_(ACTIVE))):
         raise ProjectBusy
+    restores = select(func.count()).where(Version.project_id == project.id, Version.source == VersionSource.restore)
+    if await db.scalar(restores) >= get_settings().restores_per_project:
+        raise LimitReached("这个项目的恢复次数已用完")
     version = await add_version(
         db,
         project.id,

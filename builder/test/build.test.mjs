@@ -95,3 +95,18 @@ test('normal_loops_are_unchanged', async () => {
   assert.equal(await run('let n=0;o:for(const a of [1,2]){for(const b of [1,2]){if(b===2)continue o;n+=a}}n'), 3)
   assert.equal(await run('let n=0;for(let i=0;i<1500;i++){for(let j=0;j<1500;j++)n++}n'), 2250000)
 })
+
+test('generated_node_modules_cannot_bypass_the_import_guard', async () => {
+  const outside = fileURLToPath(new URL('../package.json', import.meta.url))
+  assert.match(
+    await errorsOf({
+      '/src/App.tsx': "import d from './node_modules/x/leak.js'\nexport default () => <p>{d}</p>",
+      '/src/node_modules/x/leak.js': `import d from ${JSON.stringify(outside)}\nexport default JSON.stringify(d)`,
+    }),
+    /文件路径不允许/,
+  )
+  assert.match(
+    await errorsOf({ '/src/App.tsx': APP, '/src/Node_Modules/react.js': 'export default 1' }),
+    /文件路径不允许/,
+  )
+})

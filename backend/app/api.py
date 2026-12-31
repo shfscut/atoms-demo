@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import events
 from app.db import get_db
-from app.limits import check_limits, client_ip, hash_ip, remaining
+from app.limits import client_ip, hash_ip, remaining
 from app.models import Project, Run, RunEvent, RunKind, Session, Version
 from app.runs.manager import Report, RunManager
 from app.runs.restore import restore_version
@@ -78,12 +78,9 @@ async def home(db: Db, visitor: Visitor) -> HomeOut:
 @router.post("/projects", status_code=201)
 async def create_project(body: PromptIn, request: Request, db: Db, visitor: Visitor, manager: Manager) -> StartedOut:
     ip_hash = hash_ip(client_ip(request))
-    await check_limits(db, visitor.id, ip_hash)
     project = Project(session_id=visitor.id, title=body.prompt.splitlines()[0][:20])
-    db.add(project)
-    await db.commit()
     run = await manager.start(
-        project.id, RunKind.generate, prompt=body.prompt, session_id=visitor.id, ip_hash=ip_hash
+        project, RunKind.generate, prompt=body.prompt, session_id=visitor.id, ip_hash=ip_hash
     )
     return StartedOut(project_id=project.id, run_id=run.id)
 
@@ -116,11 +113,11 @@ async def get_project(project_id: str, db: Db, visitor: Visitor) -> ProjectOut:
 
 
 @router.post("/projects/{project_id}/copy", status_code=201)
-async def copy_project(project_id: str, db: Db, visitor: Visitor) -> CopiedOut:
+async def copy_project(project_id: str, request: Request, db: Db, visitor: Visitor) -> CopiedOut:
     example = await owned_project(db, visitor, project_id)
     if not example.is_example:
         raise NotFound
-    project = await copy_example(db, example, visitor.id)
+    project = await copy_example(db, example, visitor.id, hash_ip(client_ip(request)))
     return CopiedOut(project_id=project.id)
 
 
@@ -130,7 +127,6 @@ async def send_message(
 ) -> StartedOut:
     project = await editable_project(db, visitor, project_id)
     ip_hash = hash_ip(client_ip(request))
-    await check_limits(db, visitor.id, ip_hash)
     run = await manager.start(project.id, RunKind.edit, prompt=body.content, session_id=visitor.id, ip_hash=ip_hash)
     return StartedOut(project_id=project.id, run_id=run.id)
 
@@ -139,7 +135,6 @@ async def send_message(
 async def retry(project_id: str, request: Request, db: Db, visitor: Visitor, manager: Manager) -> StartedOut:
     project = await editable_project(db, visitor, project_id)
     ip_hash = hash_ip(client_ip(request))
-    await check_limits(db, visitor.id, ip_hash)
     run = await manager.retry(project.id, session_id=visitor.id, ip_hash=ip_hash)
     return StartedOut(project_id=project.id, run_id=run.id)
 
@@ -148,7 +143,6 @@ async def retry(project_id: str, request: Request, db: Db, visitor: Visitor, man
 async def break_project(project_id: str, request: Request, db: Db, visitor: Visitor, manager: Manager) -> StartedOut:
     project = await editable_project(db, visitor, project_id)
     ip_hash = hash_ip(client_ip(request))
-    await check_limits(db, visitor.id, ip_hash)
     run = await manager.start_break(project.id, session_id=visitor.id, ip_hash=ip_hash)
     return StartedOut(project_id=project.id, run_id=run.id)
 
@@ -176,7 +170,9 @@ async def stop_run(run: OwnRun, manager: Manager) -> None:
 
 
 @router.get("/runs/{run_id}/events")
-async def run_events(run: OwnRun, after: int = 0, last_event_id: Annotated[int | None, Header()] = None):
+async def run_events(run: OwnRun, db: Db, after: int = 0, last_event_id: Annotated[int | None, Header()] = None):
+    await db.close()  # The stream can stay open for minutes and must not keep a connection.
+
     async def body() -> AsyncIterator[str]:
         async for event in events.stream(run.id, last_event_id if last_event_id is not None else after):
             if event is None:

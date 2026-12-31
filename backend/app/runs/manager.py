@@ -20,7 +20,7 @@ from app.agents.emma import EmmaResult
 from app.agents.llm import ModelUnavailable, Usage
 from app.builder import BuildResult, Files
 from app.db import session_factory
-from app.limits import check_auto_repair, cost_cny
+from app.limits import LimitReached, check_auto_repair, check_limits, check_site_cost, cost_cny, lock_limits
 from app.models import (
     ACTIVE,
     ErrorInfo,
@@ -131,18 +131,28 @@ class RunManager:
     # Entry points
 
     async def start(
-        self, project_id: str, kind: RunKind, *, prompt: str = "", session_id: str, ip_hash: str, **fields
+        self, project: str | Project, kind: RunKind, *, prompt: str = "", session_id: str, ip_hash: str, **fields
     ) -> Run:
-        """Starts a run. A repair or retry also needs the `last_files` and `last_error` to start from."""
-        run = Run(project_id=project_id, session_id=session_id, kind=kind, prompt=prompt, ip_hash=ip_hash, **fields)
+        """Starts a run in a project, given by id, or as a new object that is only stored if the run may start.
+
+        A repair or retry also needs the `last_files` and `last_error` to start from.
+        """
+        check = check_auto_repair if kind == RunKind.repair else check_limits
         async with session_factory()() as db:
+            await lock_limits(db)
+            await check(db, session_id, ip_hash, self._in_flight())
+            if isinstance(project, Project):
+                db.add(project)
+                await db.flush()
+                project = project.id
+            run = Run(project_id=project, session_id=session_id, kind=kind, prompt=prompt, ip_hash=ip_hash, **fields)
             db.add(run)
             try:
                 await db.flush()
             except IntegrityError as error:
                 raise ProjectBusy from error
             if message := USER_MESSAGES.get(kind, prompt):
-                db.add(Message(project_id=project_id, run_id=run.id, role="user", content=message))
+                db.add(Message(project_id=project, run_id=run.id, role="user", content=message))
             event = await events.add(
                 db, run.id, "status", {"status": RunStatus.queued, "repair_count": run.repair_count or 0}
             )
@@ -238,7 +248,6 @@ class RunManager:
                 return
             producing = await db.get(Run, version.run_id) if version.run_id else None
             fixed = ErrorInfo(**producing.last_error) if producing and producing.last_error else None
-            await check_auto_repair(db, project.session_id, ip_hash)
         try:
             await self.start(
                 project.id,
@@ -377,6 +386,14 @@ class RunManager:
         job.repair_count += 1
         job.source, job.error, job.app_data = VersionSource.repair, error, app_data
 
+    async def _check_budget(self, job: _Job) -> None:
+        """The run may have waited for long, or be on its third repair."""
+        try:
+            async with session_factory()() as db:
+                await check_site_cost(db, self._in_flight())
+        except LimitReached as error:
+            raise _Failed(str(error) + await self._still_current(job)) from error
+
     async def _load_project(self, job: _Job) -> None:
         """Starts from the current version, or from the latest files if nothing has worked yet."""
         async with session_factory()() as db:
@@ -397,6 +414,8 @@ class RunManager:
     async def _develop(self, job: _Job, write: bool = True) -> BuildResult | None:
         """Writes and builds the code. Returns None if nothing changed, as when the user asked a question."""
         async with self._slots:
+            if write:
+                await self._check_budget(job)
             started = time.monotonic()
             try:
                 async with asyncio.timeout(job.work_left):
@@ -514,10 +533,11 @@ class RunManager:
 
     async def _finish(self, run_id: str, status: RunStatus, reason: str | None = None) -> None:
         """Ends the run once. Later calls do nothing."""
-        spent = self._spending.pop(run_id, _Spending())
+        spent = self._spending.get(run_id, _Spending())
         async with session_factory()() as db:
             run = await db.get(Run, run_id, with_for_update=True)
             if run is None or run.status not in ACTIVE:
+                self._spending.pop(run_id, None)
                 return
             run.status, run.end_reason = status, reason
             run.model, run.tokens_in, run.tokens_out, run.cost_cny = (
@@ -533,7 +553,11 @@ class RunManager:
                 new_events.append(await events.add(db, run_id, "version", _version_event(version)))
             new_events.append(await events.add(db, run_id, "done", {"status": status, "reason": reason}))
             await db.commit()
+        self._spending.pop(run_id, None)  # Only now, so that a cancelled attempt to finish loses nothing.
         events.publish(*new_events)
+
+    def _in_flight(self) -> Decimal:
+        return sum((s.cost for s in self._spending.values()), Decimal(0))
 
     def _spend(self, run_id: str, model: str, usage: Usage) -> None:
         spent = self._spending[run_id]
