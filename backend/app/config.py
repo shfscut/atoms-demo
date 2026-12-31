@@ -37,6 +37,7 @@ class Settings(BaseSettings):
     # CNY per million tokens: (input, output). Cached input is charged at the full input price,
     # so the estimate errs on the high side.
     prices: dict[str, tuple[Decimal, Decimal]] = {
+        "kimi-k3.1-pro": (Decimal(13), Decimal(68)),
         "kimi-k3.2-flash": (Decimal(2), Decimal(8)),
         "deepseek-flash": (Decimal(2), Decimal(8)),
     }

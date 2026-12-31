@@ -125,3 +125,7 @@ async def test_too_many_runs_at_once(db, owner, settings):
     for check in (check_limits, check_auto_repair):
         with pytest.raises(LimitReached, match="稍后再试"):
             await check(db, owner.id, "x")
+
+
+def test_list_price_of_the_model_in_use():
+    assert cost_cny(Usage(1_000_000, 1_000_000, 0), "kimi-k3.1-pro") == Decimal(81)
