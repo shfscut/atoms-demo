@@ -64,8 +64,9 @@ class ReasoningChat(ChatDeepSeek):
                 received += [message.text, message.additional_kwargs.get("reasoning_content") or ""]
                 received += [call["args"] or "" for call in message.tool_call_chunks]
                 yield chunk
-        except Exception:
-            refused = not received  # Without any answer there is nothing to pay for.
+        except Exception as error:
+            # Without any answer there is nothing to pay for, unless the model took the question and then stayed silent.
+            refused = not received and not isinstance(error, TimeoutError)
             raise
         finally:
             if self.on_cut_off and not finished and not refused:

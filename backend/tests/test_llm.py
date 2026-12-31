@@ -63,7 +63,7 @@ def sse(*deltas, usage=None):
 def ask(settings, monkeypatch):
     """Sends a prompt of 300 letters and 100 Chinese characters to a server that streams these chunks."""
 
-    async def _ask(chunks=(), then=None, status=200):
+    async def _ask(chunks=(), then=None, status=200, silence=None):
         async def body():
             for chunk in chunks:
                 yield f"data: {json.dumps(chunk)}\n\n".encode()
@@ -78,7 +78,7 @@ def ask(settings, monkeypatch):
         client = httpx.AsyncClient(transport=httpx.MockTransport(handle))
         model = llm.ReasoningChat(
             model="m", api_key="k", api_base="http://llm.test/v1", streaming=True, stream_usage=True, max_retries=0,
-            http_async_client=client,
+            http_async_client=client, stream_chunk_timeout=silence,
         )
         monkeypatch.setattr(llm, "make_llm", lambda which: model if which == "main" else None)
         usage = []
@@ -128,6 +128,12 @@ async def test_a_complete_answer_is_counted_once(ask):
     real = {"prompt_tokens": 7, "completion_tokens": 3, "total_tokens": 10}
     usage, error = await ask(sse({"content": "好"}, usage=real))
     assert (usage, error) == ([("answer", llm.Usage(7, 3))], None)
+
+
+async def test_a_model_that_stays_silent_is_paid_for(ask):
+    usage, error = await ask(then=hang, silence=0.1)
+    assert isinstance(error, llm.ModelUnavailable)  # Not the time limit of the whole call.
+    assert [u.input >= 200 for _, u in usage] == [True]
 
 
 async def test_a_refused_call_is_free(ask):
