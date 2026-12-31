@@ -24,3 +24,27 @@ export function diffRows(before: string, after: string): Row[] {
     return lines(part.value).map((text): Row => ({ mark, text }))
   })
 }
+
+export interface TreeNode { name: string; path: string; state: FileChange['state']; children?: TreeNode[] }
+
+/** Arranges files in folders, folders first. A folder counts as changed if anything in it did. */
+export function fileTree(files: FileChange[]): TreeNode[] {
+  const root: TreeNode[] = []
+  for (const { path, state } of files) {
+    let level = root
+    const names = path.split('/').slice(1)
+    names.forEach((name, i) => {
+      const here = `/${names.slice(0, i + 1).join('/')}`
+      if (i === names.length - 1) return void level.push({ name, path, state })
+      let folder = level.find(n => n.children && n.path === here)
+      if (!folder) level.push((folder = { name, path: here, state: 'same', children: [] }))
+      if (state !== 'same') folder.state = 'changed'
+      level = folder.children!
+    })
+  }
+  const sort = (nodes: TreeNode[]): TreeNode[] =>
+    nodes
+      .map(n => (n.children ? { ...n, children: sort(n.children) } : n))
+      .sort((a, b) => Number(!a.children) - Number(!b.children) || a.name.localeCompare(b.name))
+  return sort(root)
+}

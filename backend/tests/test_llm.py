@@ -2,6 +2,7 @@ import pytest
 from langchain_core.messages import AIMessage, HumanMessage
 
 from app.agents import llm
+from app.agents.trace import Recorder
 from app.config import Settings
 
 
@@ -38,3 +39,9 @@ def test_fallback_is_optional(settings):
     settings.fallback_llm_api_key = "k2"
     settings.fallback_llm_model = "b"
     assert llm.make_llm("fallback").model_name == "b"
+
+
+def test_every_model_is_recorded(settings):
+    settings.fallback_llm_base_url, settings.fallback_llm_api_key, settings.fallback_llm_model = "http://b.test", "k", "b"
+    for which in ("main", "fallback"):
+        assert any(isinstance(c, Recorder) for c in llm.make_llm(which).callbacks)

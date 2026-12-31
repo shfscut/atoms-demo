@@ -5,10 +5,11 @@ import asyncio
 import pytest
 import pytest_asyncio
 
+from app.agents import trace
 from app.agents.llm import ModelUnavailable, Usage
 from app.agents.tina import Check, Checklist, TinaResult
 from app.models import Run, RunKind, RunStatus, VersionStatus
-from app.runs.manager import TESTS, Report, RunManager, CheckReport, CheckResult
+from app.runs.manager import TESTS, UNCHANGED, Report, RunManager, CheckReport, CheckResult
 from tests.helpers import APP, FINISHED, FakeAlex, current_of, events_of, fake_build, get, starter, until, versions_of
 from tests.test_manager import NEW, OK, FakeEmma, app, breaker, crash, next_version, runs_of, start_break, verifying
 
@@ -100,6 +101,25 @@ async def test_passing_tests(make, project):
     assert TESTS not in manager.alex.tasks[0].files
 
 
+async def test_model_calls_are_stored_under_the_run_and_the_agent(make, project):
+    manager, callers = make(APP, tina=FakeTina(checklist("能添加"))), []
+
+    def spy(agent):
+        async def call(*args):
+            callers.append(trace._caller.get())
+            return await agent(*args)
+
+        return call
+
+    manager._run_emma, manager._run_alex, manager._run_tina = map(
+        spy, (manager._run_emma, manager._run_alex, manager._run_tina)
+    )
+    run = await starter(manager, project)()
+    await accept(manager, run, await verifying(run), True)
+    await until(run.id, *FINISHED)
+    assert callers == [(run.id, "emma"), (run.id, "alex"), (run.id, "tina")]
+
+
 async def test_the_app_is_usable_while_it_is_tested(make, project):
     manager = make(APP, tina=FakeTina(checklist("能添加")))
     run = await starter(manager, project)()
@@ -163,7 +183,8 @@ async def test_alex_may_find_the_test_wrong(make, project):
     assert (done.status, len(manager.alex.tasks)) == (RunStatus.succeeded, 2)
     assert await current_of(project.id) == first
     [reply] = await replies(run.id)
-    assert "- 能添加" in reply and reply.endswith("检查后没有修改：回复2")
+    assert "- 能添加" in reply and reply.endswith(UNCHANGED)
+    assert "回复2" not in reply  # He once defended a right app with a wrong number.
 
 
 @pytest.mark.parametrize("step", [app("BAD"), ModelUnavailable()])
@@ -287,5 +308,5 @@ async def test_retry_after_a_restart_during_a_test_repair(make, project):
     await manager.recover()
     retry = await manager.retry(project.id, session_id=project.session_id, ip_hash="ip")
     assert (await until(retry.id, *FINISHED)).status == RunStatus.succeeded
-    assert await replies(retry.id) == ["回复1"]
+    assert await replies(retry.id) == [UNCHANGED]
     assert await current_of(project.id) == first

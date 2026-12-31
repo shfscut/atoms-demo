@@ -31,8 +31,9 @@ class FakeModel(FakeMessagesListChatModel):
 
     def _generate(self, messages, stop=None, run_manager=None, **kwargs) -> ChatResult:
         self.seen.append(messages)
-        if isinstance(self.responses[self.i], Exception):
-            raise self.responses[self.i]
+        if isinstance(error := self.responses[self.i], Exception):
+            self.i = (self.i + 1) % len(self.responses)
+            raise error
         return super()._generate(messages, stop, run_manager, **kwargs)
 
 
@@ -202,3 +203,16 @@ async def test_failed_tests_may_be_the_fault_of_the_test(run):
     await run(task("repair", files={"/src/App.tsx": APP}, error="- 能添加：没有看到“买菜”", failed_tests=True), model)
     prompt = text_of(model.seen[0])
     assert "没有看到“买菜”" in prompt and "不要修改任何文件" in prompt and "应用出错了" not in prompt
+
+
+@pytest.mark.parametrize("error", [TimeoutError("stream stalled"), openai.APIConnectionError(request=httpx.Request("POST", "http://t"))])
+async def test_goes_on_after_the_model_falls_silent(run, error):
+    model = fake(call("write_file", file_path="/src/App.tsx", content=APP), error, AIMessage("完成"))
+    result, *_ = await run(task(), model)
+    assert result.reply == "完成"
+    assert result.files["/src/App.tsx"] == APP  # Not started over.
+
+
+async def test_a_model_that_stays_silent_counts_as_unavailable(run):
+    with pytest.raises(ModelUnavailable):
+        await run(task(), fake(TimeoutError("stream stalled")))

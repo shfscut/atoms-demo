@@ -6,12 +6,13 @@ from dataclasses import dataclass, field
 from typing import Annotated, Literal
 
 from deepagents import GeneralPurposeSubagentProfile, HarnessProfile, create_deep_agent, register_harness_profile
+from langchain.agents.middleware import ModelRetryMiddleware
 from langchain_core.messages import AIMessage, AIMessageChunk
 from langchain_core.tools import tool
 from langgraph.errors import GraphRecursionError
 from langgraph.prebuilt import InjectedState
 
-from app.agents.llm import OnUsage, Usage, with_fallback
+from app.agents.llm import OnUsage, Usage, is_dropped, with_fallback
 from app.builder import Files, build
 
 log = logging.getLogger(__name__)
@@ -114,7 +115,7 @@ def _prompt(task: AlexTask) -> str:
             parts.append(
                 "请对照需求文档判断原因。如果是应用不符合需求，就修好它，只做必要的修改，不要删减已有功能；"
                 "不要为了通过测试而写特殊处理。文档写明了具体的数值或文字，而应用显示的不一样，就是应用的问题。"
-                "只有确认应用已经符合文档、是测试本身写错了，才不要修改任何文件，并用一句话告诉用户为什么。"
+                "只有确认应用已经符合文档、是测试本身写错了，才不要修改任何文件，并用一句话说明原因。"
             )
         else:
             parts.append("请找到原因并修好这个错误。只做必要的修改，不要删减已有功能。")
@@ -153,7 +154,9 @@ class _StepReporter:
 
 
 async def _run_with(llm, task: AlexTask, on_step: OnStep, on_usage: OnUsage) -> AlexResult:
-    agent = create_deep_agent(model=llm, tools=[check_build], system_prompt=SYSTEM)
+    # Asks again from where he was. The fallback would have to start over and lose the files written so far.
+    retry = ModelRetryMiddleware(max_retries=1, retry_on=is_dropped, on_failure="error")
+    agent = create_deep_agent(model=llm, tools=[check_build], system_prompt=SYSTEM, middleware=[retry])
     state = {
         "messages": [{"role": "user", "content": _prompt(task)}],
         "files": {path: {"content": content, "encoding": "utf-8"} for path, content in task.files.items()},

@@ -13,6 +13,11 @@
     --color-bad-soft: #fdebe7;
     --color-run: #2456d6;
     --color-run-soft: #e8eefc;
+    --color-code-keyword: #a3269a;
+    --color-code-string: #2f7a34;
+    --color-code-value: #9a5b00;
+    --color-code-name: #2456d6;
+    --color-code-type: #0b7285;
     --color-sidebar-ring: var(--sidebar-ring);
     --color-sidebar-border: var(--sidebar-border);
     --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);

@@ -51,16 +51,31 @@ async def _check_site(db: AsyncSession, in_flight: Decimal) -> None:
         raise LimitReached("现在使用的人太多，请稍后再试")
 
 
-async def remaining(db: AsyncSession, session_id: str) -> int:
-    used = await _count(db, Run.session_id == session_id, Run.kind.in_(COUNTED))
-    return max(0, get_settings().runs_per_session - used)
+async def remaining(db: AsyncSession, session_id: str, ip_hash: str) -> int:
+    settings = get_settings()
+    by_session = await _count(db, Run.session_id == session_id, Run.kind.in_(COUNTED))
+    by_ip = await _count(db, Run.ip_hash == ip_hash, Run.kind.in_(COUNTED))
+    return max(0, min(settings.runs_per_session - by_session, settings.runs_per_ip - by_ip))
+
+
+async def _check_visitor(db: AsyncSession, session_id: str, ip_hash: str) -> None:
+    if await remaining(db, session_id, ip_hash) == 0:
+        raise LimitReached("今天的次数已用完，明天 0 点恢复")
+
+
+async def limit_today(db: AsyncSession, session_id: str, ip_hash: str, in_flight: Decimal = Decimal(0)) -> str | None:
+    """Why the visitor cannot start anything more today, so that the page can say it before they write a request."""
+    try:
+        await check_site_cost(db, in_flight)
+        await _check_visitor(db, session_id, ip_hash)
+    except LimitReached as reason:
+        return str(reason)
+    return None
 
 
 async def check_limits(db: AsyncSession, session_id: str, ip_hash: str, in_flight: Decimal = Decimal(0)) -> None:
     await _check_site(db, in_flight)
-    by_ip = await _count(db, Run.ip_hash == ip_hash, Run.kind.in_(COUNTED))
-    if by_ip >= get_settings().runs_per_ip or await remaining(db, session_id) == 0:
-        raise LimitReached("今天的次数已用完，明天 0 点恢复")
+    await _check_visitor(db, session_id, ip_hash)
 
 
 async def check_auto_repair(

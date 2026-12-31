@@ -167,6 +167,26 @@ class RunEvent(Base):
     created_at: Mapped[datetime] = mapped_column(default=_utcnow)
 
 
+class ModelCall(Base):
+    """One call to a model, for finding out why a run went the way it did. Never shown to visitors."""
+
+    __tablename__ = "model_calls"
+    id: Mapped[str] = mapped_column(primary_key=True)
+    run_id: Mapped[str | None] = mapped_column(ForeignKey("runs.id"), index=True)
+    agent: Mapped[str]
+    model: Mapped[str]
+    status: Mapped[str] = mapped_column(default="running")  # Stays so if the process dies. Then: ok, error
+    error: Mapped[str | None] = mapped_column(Text)
+    input: Mapped[list[dict]] = mapped_column(JSONB)
+    output: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True))
+    tokens_in: Mapped[int] = mapped_column(default=0)
+    tokens_out: Mapped[int] = mapped_column(default=0)
+    prompt_hash: Mapped[str]  # of the instructions, without the request
+    code_hash: Mapped[str]
+    created_at: Mapped[datetime] = mapped_column(default=_utcnow, index=True)
+    ended_at: Mapped[datetime | None]
+
+
 async def add_version(db: AsyncSession, project_id: str, source: VersionSource, **fields) -> Version:
     """Adds the next version. The one-active-run rule keeps two callers from racing for a number."""
     latest = await db.scalar(select(func.max(Version.number)).where(Version.project_id == project_id))

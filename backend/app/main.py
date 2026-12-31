@@ -1,3 +1,4 @@
+import asyncio
 import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -12,6 +13,7 @@ from app import api
 from app.agents.alex import run_alex
 from app.agents.emma import run_emma
 from app.agents.tina import run_tina
+from app.agents.trace import delete_old_daily
 from app.builder import break_app, build
 from app.db import create_tables, session_factory
 from app.limits import LimitReached
@@ -44,7 +46,9 @@ async def _lifespan(app: FastAPI):
     async with session_factory()() as db:
         await seed_examples(db)
     await app.state.manager.recover()
+    cleaning = asyncio.create_task(delete_old_daily())
     yield
+    cleaning.cancel()
     await app.state.manager.close()
 
 

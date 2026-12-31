@@ -20,6 +20,7 @@ EXAMPLE = {
     "events": [
         {"type": "status", "data": {"status": "queued", "repair_count": 0}},
         {"type": "version", "data": {"id": "", "number": 1, "source": "generate", "status": "ok"}},
+        {"type": "tests", "data": {"state": "done", "version_id": "", "count": 0, "results": [], "manual": ["颜色"]}},
         {"type": "message", "data": {"role": "alex", "content": "做好了"}},
         {"type": "done", "data": {"status": "succeeded", "reason": None}},
     ],
@@ -59,7 +60,7 @@ async def test_example_is_visible_to_everyone(visitor):
     [run] = project["runs"]
     assert project["is_example"] and project["current_version_id"] == version["id"]
     assert (version["status"], run["status"], run["prompt"]) == ("ok", "succeeded", "做一个贪吃蛇")
-    assert run["events"][1]["data"]["id"] == version["id"]
+    assert run["events"][1]["data"]["id"] == run["events"][2]["data"]["version_id"] == version["id"]
 
 
 async def test_example_cannot_be_changed(visitor):
@@ -120,3 +121,15 @@ async def test_a_changed_example_is_updated_in_place(seeded, db, tmp_path, visit
     assert await db.scalar(select(func.count()).select_from(Version).where(Version.project_id == "example-snake")) == 1
     [copied] = await versions_of(copy_id)
     assert copied.files == FILES  # What visitors made their own stays as it is.
+
+
+async def test_a_new_record_of_an_example_replaces_the_old_one(seeded, tmp_path, db, visitor):
+    events = [*EXAMPLE["events"][:3], {"type": "message", "data": {"role": "alex", "content": "新"}}]
+    (tmp_path / "snake.json").write_text(json.dumps(EXAMPLE | {"events": events, "reply": "新", "prompt": "新需求"}))
+    await seed.seed_examples(db)
+    [run] = (await visitor.get("/api/projects/example-snake")).json()["runs"]
+    assert (run["prompt"], [e["type"] for e in run["events"]]) == ("新需求", ["status", "version", "tests", "message"])
+    assert run["events"][1]["data"]["id"] == "example-snake-v1"
+    copy_id = (await visitor.post("/api/projects/example-snake/copy")).json()["project_id"]
+    messages = await db.scalars(select(Message.content).where(Message.project_id == copy_id).order_by(Message.id))
+    assert list(messages) == ["新需求", "新"]

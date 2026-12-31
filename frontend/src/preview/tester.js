@@ -45,15 +45,15 @@
       ? element.checkVisibility({ visibilityProperty: true, opacityProperty: true })
       : getComputedStyle(element).display !== 'none' && (!element.parentElement || visible(element.parentElement))
   const isField = element => /^(INPUT|TEXTAREA|SELECT)$/.test(element.tagName)
-  const fieldText = element => {
+  const fieldText = (element, hints) => {
     if (element.tagName === 'SELECT') return element.selectedOptions[0]?.textContent ?? ''
-    return /^(checkbox|radio|password|hidden|file)$/.test(element.type) ? '' : element.value
+    return /^(checkbox|radio|password|hidden|file)$/.test(element.type) ? '' : element.value || (hints ? element.placeholder : '')
   }
-  /** The text below a node. Pieces that do not share a line are separated by "|". */
-  const read = node => {
+  /** The text below a node, by default with the hints of empty fields. Pieces that do not share a line are separated by "|". */
+  const read = (node, hints = true) => {
     if (node.nodeType === Node.TEXT_NODE) return clean(node.data)
     if (node.nodeType !== Node.ELEMENT_NODE || /^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE)$/.test(node.tagName) || !visible(node)) return ''
-    const text = isField(node) ? clean(fieldText(node)) : [...node.childNodes].map(read).join('')
+    const text = isField(node) ? clean(fieldText(node, hints)) : [...node.childNodes].map(child => read(child, hints)).join('')
     return getComputedStyle(node).display === 'inline' && !isField(node) ? text : `|${text}|`
   }
   const joined = text => text.replaceAll('|', '')
@@ -61,6 +61,19 @@
     const text = read(node)
     return text.includes(wanted) || joined(text).includes(wanted)
   }
+
+  /** Whether the text has the wanted text. A number does not count as the end of a longer one: 20 is not in 120 or 1.20. */
+  const mentions = (text, wanted) => {
+    if (!/^\d/.test(wanted)) return text.includes(wanted)
+    for (let at = text.indexOf(wanted); at >= 0; at = text.indexOf(wanted, at + 1)) if (!/[\d.]/.test(text[at - 1] ?? '')) return true
+    return false
+  }
+
+  /** Labels for screen readers count too. An icon or a cell of a board often says what it is only there. */
+  const labelled = wanted =>
+    [...document.body.querySelectorAll('[aria-label],[alt]')].some(
+      element => clean(element.getAttribute('aria-label') ?? element.alt ?? '').includes(wanted) && visible(element),
+    )
 
   // Finding elements
 
@@ -91,11 +104,11 @@
     }
     return best
   }
-  const pick = (elements, target, near) => {
+  const pick = (elements, target, near, extraOf = (name, wanted) => name.length - wanted.length) => {
     const wanted = clean(target)
     const scored = elements.flatMap(element => {
       const fits = names(element).filter(name => name.includes(wanted))
-      return fits.length ? [{ element, extra: Math.min(...fits.map(name => name.length)) - wanted.length }] : []
+      return fits.length ? [{ element, extra: Math.min(...fits.map(name => extraOf(name, wanted))) }] : []
     })
     // The best fit first. What surrounds another match, such as a tab list around its tabs, only repeats its text.
     const found = scored.sort((a, b) => a.extra - b.extra).map(s => s.element)
@@ -109,8 +122,10 @@
   const findControl = ({ target, near }) => pick(all(CONTROLS), target, near) ?? pick(all('*'), target, near)
   const findField = ({ target, near }) => {
     const fields = all(FIELDS)
+    // "Note (optional)" is the note. "Search notes" is another field, although its name is shorter.
+    const extraOf = (name, wanted) => name.length - wanted.length + (name.startsWith(wanted) ? 0 : 1000)
     // Many apps put a caption next to the field without connecting the two.
-    return pick(fields, target, near) ?? closest(fields, clean(target))
+    return pick(fields, target, near, extraOf) ?? closest(fields, clean(target))
   }
   const until = async (check, limit = FIND_MS) => {
     for (const end = Date.now() + limit; ; await sleep(50)) {
@@ -122,7 +137,7 @@
   // Acting
 
   const click = element => {
-    if (element.closest(':disabled')) fail('按钮或输入框是禁用状态')
+    if (element.closest(':disabled')) return // As for a visitor, nothing happens. What should have changed is checked next.
     element.scrollIntoView?.({ block: 'center' })
     const box = element.getBoundingClientRect()
     const at = { clientX: box.x + box.width / 2, clientY: box.y + box.height / 2, button: 0, detail: 1 }
@@ -182,9 +197,10 @@
     else if (action === 'press') press(value)
     else if (action === 'wait') await sleep(Math.min(Number(value) || 0, MAX_WAIT))
     else if (action === 'see') {
-      if (!(await until(() => contains(document.body, wanted)))) fail('但没有看到')
+      if (!(await until(() => contains(document.body, wanted) || labelled(wanted)))) fail('但没有看到')
     } else if (action === 'not_see') {
-      if (!(await until(() => !read(document.body).includes(wanted)))) fail('但仍然看得到')
+      // An example in a hint, such as "for example: lunch", does not mean that the lunch is still there.
+      if (!(await until(() => !mentions(read(document.body, false), wanted)))) fail('但仍然看得到')
     }
   }
 

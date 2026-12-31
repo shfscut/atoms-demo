@@ -37,6 +37,7 @@ class HomeOut(Out):
     projects: list[ProjectSummary]
     examples: list[ProjectSummary]
     remaining: int
+    limit: str | None  # Why nothing more can be started today.
 
 
 class VersionSummary(Out):
@@ -81,6 +82,7 @@ class ProjectOut(Out):
     versions: list[VersionSummary]
     runs: list[RunOut]
     remaining: int
+    limit: str | None  # Why nothing more can be started today.
 
 
 class StartedOut(Out):

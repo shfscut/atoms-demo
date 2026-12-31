@@ -1,7 +1,9 @@
 import os
 
 ADMIN_URL = "postgresql://atoms:atoms@127.0.0.1:5433/atoms"
-os.environ["DATABASE_URL"] = "postgresql+asyncpg://atoms:atoms@127.0.0.1:5433/atoms_test"
+# Two processes can share the tests if each has a database of its own: TEST_DATABASE=atoms_test_2 uv run pytest …
+TEST_DATABASE = os.environ.get("TEST_DATABASE", "atoms_test")
+os.environ["DATABASE_URL"] = f"postgresql+asyncpg://atoms:atoms@127.0.0.1:5433/{TEST_DATABASE}"
 os.environ["IP_SALT"] = "test"
 os.environ |= {"RUNS_PER_SESSION": "10", "RUNS_PER_IP": "30", "AUTO_REPAIRS_PER_SESSION": "20", "SITE_COST_CNY": "20"}
 
@@ -17,8 +19,8 @@ from app.models import Base, Project, Session  # noqa: E402
 @pytest_asyncio.fixture(scope="session")
 async def schema():
     admin = await asyncpg.connect(ADMIN_URL)
-    await admin.execute("DROP DATABASE IF EXISTS atoms_test WITH (FORCE)")
-    await admin.execute("CREATE DATABASE atoms_test")
+    await admin.execute(f"DROP DATABASE IF EXISTS {TEST_DATABASE} WITH (FORCE)")
+    await admin.execute(f"CREATE DATABASE {TEST_DATABASE}")
     await admin.close()
     await database.create_tables()
     yield

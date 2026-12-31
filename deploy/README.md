@@ -57,5 +57,7 @@ docker compose -f compose.prod.yaml logs -f caddy   # 等到 certificate obtaine
 | 看日志 | `… logs -f app` |
 | 改了 `.env` | `… up -d` |
 | 今天的费用（元） | `… exec db psql -U atoms -c "select sum(cost_cny) from runs where created_at > now() - interval '1 day'"` |
+| 最近的运行和失败原因 | `… exec db psql -U atoms -c "select id, kind, status, end_reason from runs order by created_at desc limit 20"` |
+| 某次运行里模型看到和回答了什么 | `… exec -T app python -m app.show_calls 运行编号 > calls.md`（含用户输入，默认保留 14 天） |
 | 备份 | `… exec -T db pg_dump -U atoms atoms > backup.sql` |
 | 停止 | `… down`（加 `-v` 会删除全部数据） |

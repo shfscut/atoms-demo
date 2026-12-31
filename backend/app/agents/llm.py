@@ -7,6 +7,7 @@ import openai
 from langchain_core.messages import AIMessage
 from langchain_deepseek import ChatDeepSeek
 
+from app.agents.trace import Recorder
 from app.config import get_settings
 
 log = logging.getLogger(__name__)
@@ -66,8 +67,10 @@ def make_llm(which: Literal["main", "fallback"]) -> ReasoningChat | None:
         streaming=True,
         stream_usage=True,
         timeout=120,
+        stream_chunk_timeout=60,  # Kimi sometimes stops in the middle of an answer.
         max_retries=1,
         extra_body={"reasoning_effort": effort} if effort else None,
+        callbacks=[Recorder()],
     )
 
 
@@ -75,7 +78,12 @@ def is_outage(error: Exception) -> bool:
     """True when another provider might succeed: rate limits, account problems, server and network errors."""
     if isinstance(error, openai.APIStatusError):
         return error.status_code in (401, 402, 403, 408, 429) or error.status_code >= 500
-    return isinstance(error, openai.APIConnectionError)
+    return is_dropped(error)
+
+
+def is_dropped(error: Exception) -> bool:
+    """True when the connection broke or the model fell silent, so that asking again may be enough."""
+    return isinstance(error, (openai.APIConnectionError, TimeoutError))
 
 
 async def with_fallback[T](attempt: Callable[[ReasoningChat], Awaitable[T]]) -> T:

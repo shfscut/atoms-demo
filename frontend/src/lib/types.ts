@@ -77,6 +77,7 @@ export interface Project {
   versions: Version[]
   runs: Run[]
   remaining: number
+  limit: string | null // Why nothing more can be started today.
 }
 export interface ProjectSummary { id: string; title: string; created_at: string }
-export interface Home { projects: ProjectSummary[]; examples: ProjectSummary[]; remaining: number }
+export interface Home { projects: ProjectSummary[]; examples: ProjectSummary[]; remaining: number; limit: string | null }

@@ -19,6 +19,7 @@ from app.agents.alex import HISTORY_LIMIT, AlexResult, AlexTask
 from app.agents.emma import EmmaResult
 from app.agents.llm import ModelUnavailable, Usage
 from app.agents.tina import Checklist, TinaResult
+from app.agents.trace import tracing
 from app.builder import BuildResult, Files
 from app.db import session_factory
 from app.limits import LimitReached, check_auto_repair, check_limits, check_site_cost, cost_cny, lock_limits
@@ -45,6 +46,8 @@ SPEC = "/SPEC.md"
 TESTS = "/TESTS.json"
 OURS = (SPEC, TESTS)  # Kept with each version, but not part of the app.
 TINA_TIMEOUT = 120
+# Said for Alex when he finds a failed test wrong. His own reasons can be wrong too; they are in the model calls.
+UNCHANGED = "检查后没有修改：应用看起来符合需求，可能是测试写错了。请以实际使用为准。"
 USER_MESSAGES = {RunKind.repair: "", RunKind.break_: "", RunKind.retry: "再试一次"}  # Others use the prompt.
 
 
@@ -164,7 +167,7 @@ class RunManager:
         check = check_auto_repair if kind == RunKind.repair else check_limits
         async with session_factory()() as db:
             await lock_limits(db)
-            await check(db, session_id, ip_hash, self._in_flight())
+            await check(db, session_id, ip_hash, self.in_flight())
             if isinstance(project, Project):
                 db.add(project)
                 await db.flush()
@@ -378,11 +381,8 @@ class RunManager:
                 await self._say(job, "alex", job.reply or "没有需要修改的地方。")
                 return False
             if built is None and job.error.kind == "test":
-                # Alex found the app right and the test wrong. The user should know why.
-                if job.accepted is None:  # Only a retry starts with a failed test.
-                    job.accepted = job.reply
-                elif job.reply:
-                    job.accepted = f"{job.accepted}\n\n检查后没有修改：{job.reply}"
+                # Alex found the app right and the test wrong. Only a retry starts with a failed test and has no reply yet.
+                job.accepted = f"{job.accepted}\n\n{UNCHANGED}" if job.accepted else UNCHANGED
                 return True
             if built is None:  # The repair changed nothing, so the error is still there.
                 await self._next_attempt(job, job.error, job.app_data)
@@ -447,7 +447,7 @@ class RunManager:
         """The run may have waited for long, or be on its third repair."""
         try:
             async with session_factory()() as db:
-                await check_site_cost(db, self._in_flight())
+                await check_site_cost(db, self.in_flight())
         except LimitReached as error:
             raise _Failed(str(error) + await self._still_current(job)) from error
 
@@ -498,9 +498,10 @@ class RunManager:
 
         await step("start")
         try:
-            result = await self._run_emma(
-                job.prompt, job.files.get(SPEC), job.history, lambda model, usage: self._spend(job.run_id, model, usage)
-            )
+            with tracing(job.run_id, "emma"):
+                result = await self._run_emma(
+                    job.prompt, job.files.get(SPEC), job.history, lambda model, usage: self._spend(job.run_id, model, usage)
+                )
         except ModelUnavailable:
             await step("failed")  # Alex can still work from the request itself.
             return
@@ -526,7 +527,8 @@ class RunManager:
             app_data=job.app_data,
             failed_tests=job.error is not None and job.error.kind == "test",
         )
-        result = await self._run_alex(task, on_step, lambda model, usage: self._spend(job.run_id, model, usage))
+        with tracing(job.run_id, "alex"):
+            result = await self._run_alex(task, on_step, lambda model, usage: self._spend(job.run_id, model, usage))
         job.files = result.files | {path: job.files[path] for path in OURS if path in job.files}
         job.reply = result.reply
 
@@ -546,9 +548,10 @@ class RunManager:
         source = {path: code for path, code in job.files.items() if path not in OURS}
         try:
             async with self._slots, asyncio.timeout(TINA_TIMEOUT):
-                result = await self._run_tina(
-                    spec, source, current, lambda model, usage: self._spend(job.run_id, model, usage)
-                )
+                with tracing(job.run_id, "tina"):
+                    result = await self._run_tina(
+                        spec, source, current, lambda model, usage: self._spend(job.run_id, model, usage)
+                    )
         except (ModelUnavailable, TimeoutError):
             result = None
         job.spec_changed = False
@@ -674,7 +677,8 @@ class RunManager:
         self._spending.pop(run_id, None)  # Only now, so that a cancelled attempt to finish loses nothing.
         events.publish(*new_events)
 
-    def _in_flight(self) -> Decimal:
+    def in_flight(self) -> Decimal:
+        """What the unfinished runs have cost so far."""
         return sum((s.cost for s in self._spending.values()), Decimal(0))
 
     def _spend(self, run_id: str, model: str, usage: Usage) -> None:

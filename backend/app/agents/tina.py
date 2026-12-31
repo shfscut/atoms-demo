@@ -4,7 +4,7 @@ import re
 from dataclasses import dataclass
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field, ValidationError
+from pydantic import BaseModel, BeforeValidator, Field, ValidationError
 
 from app.agents.llm import OnUsage, Usage, with_fallback
 from app.builder import Files
@@ -15,7 +15,12 @@ MAX_CHECKS = 6
 MAX_CODE = 80_000
 MAX_WAIT_MS = 10_000  # In one check, all waits together. The page gives up on a check that takes too long.
 
-Text = Annotated[str, Field(max_length=200)]
+def _unquoted(value: object) -> object:
+    """She often writes a waiting time or an answer as a number."""
+    return str(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else value
+
+
+Text = Annotated[str, Field(max_length=200), BeforeValidator(_unquoted)]
 
 
 class Step(BaseModel):
@@ -29,7 +34,7 @@ class Step(BaseModel):
 
 class Check(BaseModel):
     name: Annotated[str, Field(min_length=1, max_length=200)]
-    steps: Annotated[list[Step], Field(min_length=1, max_length=25)]
+    steps: Annotated[list[Step], Field(min_length=1, max_length=40)]
 
 
 class Checklist(BaseModel):
@@ -46,7 +51,7 @@ SYSTEM = f"""你是 Tina，测试工程师。你根据需求文档的“验收�
 - {{"action":"fill","target":"文字","value":"内容"}} 填写输入框或选择下拉项；日期用 YYYY-MM-DD
 - {{"action":"press","value":"按键"}} 按键，例如 Enter、ArrowUp、Space、a
 - {{"action":"wait","value":"毫秒"}} 等待，最多 3000，一个测试合计不超过 10000
-- {{"action":"see","target":"文字"}} 页面上应当出现这段文字，或输入框里有这个值；最多等 3 秒
+- {{"action":"see","target":"文字"}} 页面上应当出现这段文字，或输入框里有这个值，或某个元素的 aria-label 包含它；最多等 3 秒
 - {{"action":"not_see","target":"文字"}} 页面上应当没有这段文字
 - {{"action":"reload"}} 刷新页面，本地数据保留
 
@@ -58,8 +63,10 @@ target 怎么写：
 规则：
 - 最多 {MAX_CHECKS} 个测试，先选最重要的功能；每个测试只验证一件事，步骤尽量少。
 - 每个测试至少有一个能证明功能正确的 see 或 not_see。
+- 点击禁用的按钮不会报错，只是没有反应；要验证“不能点”，就点它，再用 see 或 not_see 确认页面没有变化。
 - 涉及计算时，自己按文档算出预期结果，确认无误再写。文档没有写明的内容不要测。
-- 颜色、布局、动画、画布里的内容、随机结果、超过几秒的计时、依赖今天日期的情况，用这些步骤测不了，写进 manual，不要勉强测。
+- 颜色、布局、动画、画布里的内容、随机结果、超过几秒的计时、依赖今天日期的情况，用这些步骤测不了，不要勉强测。
+- 测不了的功能里，挑最值得用户亲自确认的写进 manual，最多 3 条，每条不超过 20 个字，例如“吃到食物后蛇变长”。
 - name 用一句简体中文说明验证什么，不提代码。
 
 只输出 JSON，不要加任何说明：
@@ -105,10 +112,12 @@ def parse(text: str) -> Checklist | None:
             continue
         if any(step.action in ("see", "not_see") for step in check.steps):
             checks.append(check)
+    if data["checks"] and not checks:
+        return None  # An app that could be tested must not pass for one that cannot.
     manual = data.get("manual")
     return Checklist(
         checks=checks[:MAX_CHECKS],
-        manual=[m[:200] for m in manual if isinstance(m, str) and m][:10] if isinstance(manual, list) else [],
+        manual=[m[:200] for m in manual if isinstance(m, str) and m][:3] if isinstance(manual, list) else [],
     )
 
 
@@ -117,9 +126,15 @@ async def run_tina(spec: str, files: Files, current: str | None, on_usage: OnUsa
     messages = [("system", SYSTEM), ("user", _prompt(spec, files, current))]
 
     async def ask(llm) -> TinaResult:
-        answer = await llm.ainvoke(messages)
-        usage = Usage.of(answer)
-        on_usage(llm.model_name, usage)
-        return TinaResult(parse(answer.text), usage)
+        total = Usage()
+        for _ in range(2):  # A long JSON answer is sometimes malformed, and a second one rarely is.
+            answer = await llm.ainvoke(messages)
+            usage = Usage.of(answer)
+            on_usage(llm.model_name, usage)
+            total += usage
+            if checklist := parse(answer.text):
+                return TinaResult(checklist, total)
+            log.warning("Tina's answer cannot be used: %r … %r", answer.text[:200], answer.text[-200:])
+        return TinaResult(None, total)
 
     return await with_fallback(ask)

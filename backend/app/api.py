@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import events
 from app.db import get_db
-from app.limits import client_ip, hash_ip, remaining
+from app.limits import client_ip, hash_ip, limit_today, remaining
 from app.models import Project, Run, RunEvent, RunKind, Session, Version
 from app.runs.manager import CheckReport, Report, RunManager
 from app.runs.restore import restore_version
@@ -63,7 +63,9 @@ OwnRun = Annotated[Run, Depends(own_run)]
 
 
 @router.get("/projects")
-async def home(db: Db, visitor: Visitor) -> HomeOut:
+async def home(request: Request, db: Db, visitor: Visitor, manager: Manager) -> HomeOut:
+    ip_hash = hash_ip(client_ip(request))
+
     async def list_projects(condition) -> list[ProjectSummary]:
         rows = await db.scalars(select(Project).where(condition).order_by(Project.created_at.desc()))
         return [ProjectSummary.model_validate(p) for p in rows]
@@ -71,7 +73,8 @@ async def home(db: Db, visitor: Visitor) -> HomeOut:
     return HomeOut(
         projects=await list_projects(Project.session_id == visitor.id),
         examples=await list_projects(Project.is_example),
-        remaining=await remaining(db, visitor.id),
+        remaining=await remaining(db, visitor.id, ip_hash),
+        limit=await limit_today(db, visitor.id, ip_hash, manager.in_flight()),
     )
 
 
@@ -86,7 +89,8 @@ async def create_project(body: PromptIn, request: Request, db: Db, visitor: Visi
 
 
 @router.get("/projects/{project_id}")
-async def get_project(project_id: str, db: Db, visitor: Visitor) -> ProjectOut:
+async def get_project(project_id: str, request: Request, db: Db, visitor: Visitor, manager: Manager) -> ProjectOut:
+    ip_hash = hash_ip(client_ip(request))
     # Read everything from one snapshot. The page continues from the last event it gets here, so a status older
     # than that event would never be corrected.
     await db.commit()
@@ -108,7 +112,8 @@ async def get_project(project_id: str, db: Db, visitor: Visitor) -> ProjectOut:
             RunOut(**{name: getattr(r, name) for name in RunOut.model_fields if name != "events"}, events=run_events[r.id])
             for r in runs
         ],
-        remaining=await remaining(db, visitor.id),
+        remaining=await remaining(db, visitor.id, ip_hash),
+        limit=await limit_today(db, visitor.id, ip_hash, manager.in_flight()),
     )
 
 

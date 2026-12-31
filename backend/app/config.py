@@ -32,7 +32,8 @@ class Settings(BaseSettings):
     copies_per_ip: int = 30
     restores_per_project: int = 20
     max_active_runs: int = 20
-    site_cost_cny: Decimal = Decimal(20)
+    site_cost_cny: Decimal = Decimal(50)
+    keep_model_calls_days: int = 14
 
     # CNY per million tokens: (input, output). Cached input is charged at the full input price,
     # so the estimate errs on the high side.

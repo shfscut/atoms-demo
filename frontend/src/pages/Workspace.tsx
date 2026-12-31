@@ -143,7 +143,7 @@ export function Workspace({ projectId }: { projectId: string }) {
                 variant="outline"
                 className="border-bad/40 text-bad hover:bg-bad-soft hover:text-bad"
                 title="故意改坏代码，看它怎么发现并修好"
-                disabled={breaking || Boolean(run) || viewed !== null || shown?.status !== 'ok' || project.remaining === 0}
+                disabled={breaking || Boolean(run) || viewed !== null || shown?.status !== 'ok' || project.limit !== null}
                 onClick={async () => {
                   setTab('app')
                   setBreaking(true)

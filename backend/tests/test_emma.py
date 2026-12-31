@@ -37,6 +37,7 @@ async def test_generate_returns_spec(run):
     prompt = sent(model)
     for title in ("目标", "功能清单", "主要交互", "界面风格", "验收点", "不做什么", "关键决定"):
         assert f"## {title}" in prompt
+    assert "单位" in prompt  # She once chose 10,000 yuan for a monthly payment.
     assert "不超过一页" in prompt and "（假设）" in prompt and "做一个番茄钟" in prompt
     assert "NO_CHANGE" not in prompt
 

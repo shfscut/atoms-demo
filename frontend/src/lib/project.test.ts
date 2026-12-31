@@ -6,7 +6,7 @@ const version = (number: number, status: Version['status'], source: Version['sou
   id: `v${number}`, number, status, source, base_version_id: null, run_id: 'r1', created_at: '',
 })
 const project = (versions: Version[] = [], current: string | null = null): Project => ({
-  id: 'p', title: '', is_example: false, current_version_id: current, versions, remaining: 1,
+  id: 'p', title: '', is_example: false, current_version_id: current, versions, remaining: 1, limit: null,
   runs: [{ id: 'r1', kind: 'generate', status: 'queued', prompt: '', repair_count: 0, end_reason: null, created_at: '', events: [] }],
 })
 const event = (seq: number, type: RunEvent['type'], data: object) => ({ seq, type, data }) as RunEvent

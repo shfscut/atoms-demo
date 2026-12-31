@@ -6,7 +6,7 @@ from starlette.requests import Request
 
 from app import limits
 from app.agents.llm import Usage
-from app.limits import LimitReached, check_auto_repair, check_limits, client_ip, cost_cny, hash_ip, remaining
+from app.limits import LimitReached, check_auto_repair, check_limits, client_ip, cost_cny, hash_ip, limit_today, remaining
 from app.models import Project, Run, RunKind, RunStatus, Session
 
 
@@ -31,10 +31,10 @@ async def add_runs(db, count, *, session=None, kind=RunKind.edit, ip="ip", cost=
 async def test_session_limit(db, owner):
     await add_runs(db, 9, session=owner)
     await add_runs(db, 5, session=owner, kind=RunKind.repair)
-    assert await remaining(db, owner.id) == 1
+    assert await remaining(db, owner.id, "other") == 1
     await check_limits(db, owner.id, "other")
     await add_runs(db, 1, session=owner, kind=RunKind.break_)
-    assert await remaining(db, owner.id) == 0
+    assert await remaining(db, owner.id, "other") == 0
     with pytest.raises(LimitReached, match="今天的次数已用完，明天 0 点恢复"):
         await check_limits(db, owner.id, "other")
 
@@ -43,9 +43,9 @@ async def test_day_starts_at_midnight_in_shanghai(db, owner, monkeypatch):
     now = datetime.fromisoformat("2026-01-02T00:30:00+08:00")
     monkeypatch.setattr(limits, "_now", lambda: now)
     await add_runs(db, 10, session=owner, at=now - timedelta(minutes=31))
-    assert await remaining(db, owner.id) == 10
+    assert await remaining(db, owner.id, "other") == 10
     await add_runs(db, 1, session=owner, at=now - timedelta(minutes=29))
-    assert await remaining(db, owner.id) == 9
+    assert await remaining(db, owner.id, "other") == 9
 
 
 async def test_ip_limit(db, owner):
@@ -129,3 +129,14 @@ async def test_too_many_runs_at_once(db, owner, settings):
 
 def test_list_price_of_the_model_in_use():
     assert cost_cny(Usage(1_000_000, 1_000_000, 0), "kimi-k3.1-pro") == Decimal(81)
+
+
+async def test_the_page_is_told_why_nothing_can_start(db, owner, settings):
+    assert await limit_today(db, owner.id, "ip") is None
+    await add_runs(db, 30)
+    assert await remaining(db, owner.id, "ip") == 0
+    assert await limit_today(db, owner.id, "ip") == "今天的次数已用完，明天 0 点恢复"
+    assert await limit_today(db, owner.id, "another") is None
+    settings.site_cost_cny = Decimal(1)
+    assert await limit_today(db, owner.id, "another", Decimal(1)) == "今天全站的额度已用完，明天 0 点恢复"
+    assert await remaining(db, owner.id, "another") == 10  # Theirs is not used up, so the number alone would mislead.

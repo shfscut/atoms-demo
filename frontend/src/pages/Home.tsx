@@ -62,12 +62,14 @@ export function Home() {
     api.home().then(setData, (e: ApiError) => setError(e.message))
   }, [])
 
-  const usedUp = data?.remaining === 0
+  const usedUp = Boolean(data?.limit)
+  // The first answer brings the visitor's identity. A project started before that would belong to another one and be lost.
+  const loading = !data && !error
   const tooLong = prompt.trim().length > MAX_PROMPT
 
   async function submit(event: FormEvent) {
     event.preventDefault()
-    if (busy) return
+    if (busy || loading) return
     setBusy(true)
     setError('')
     try {
@@ -88,7 +90,7 @@ export function Home() {
         几分钟后就能用
       </h1>
       <p className="mt-3 max-w-xl text-base text-muted-foreground">
-        描述需求，Emma 写清楚要做什么，Alex 写出应用并直接运行。出错时，它会自己修好。
+        描述需求，Emma 写清楚要做什么，Alex 写出应用并直接运行，Tina 逐项测试功能。出错时，它们会自己修好。
       </p>
 
       <form onSubmit={submit} className="mt-6 rounded-2xl border border-input bg-card p-4 focus-within:border-foreground">
@@ -104,10 +106,10 @@ export function Home() {
             {tooLong
               ? `需求太长了，最多 ${MAX_PROMPT} 字`
               : usedUp
-                ? '今天的次数已用完，明天 0 点恢复。已有应用仍可使用。'
+                ? `${data?.limit}。已有应用仍可使用。`
                 : data && `今天还可以操作 ${data.remaining} 次`}
           </span>
-          <Button type="submit" size="lg" disabled={busy || usedUp || tooLong || !prompt.trim()}>
+          <Button type="submit" size="lg" disabled={busy || loading || usedUp || tooLong || !prompt.trim()}>
             {busy ? '正在开始…' : '开始生成'}
           </Button>
         </div>
@@ -123,7 +125,7 @@ export function Home() {
       </div>
 
       {data && data.examples.length > 0 && (
-        <ProjectList title="先看看成品" note="不用等，打开就能用。也可以点“弄坏它”，看它自己修好。" projects={data.examples} columns />
+        <ProjectList title="先看看成品" note="不用等，打开就能用，左侧能看到完整的开发和测试过程。也可以点“弄坏它”，看它自己修好。" projects={data.examples} columns />
       )}
       {data && data.projects.length > 0 && (
         <ProjectList title="我的项目" note="保存在这个浏览器对应的匿名身份下，清除 Cookie 后会找不回。" projects={data.projects} />

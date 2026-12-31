@@ -67,5 +67,37 @@ def test_drops_only_the_bad_checks():
     assert [c.name for c in parse(answer(*bad, check())).checks] == ["能添加"]
 
 
+def test_numbers_may_be_written_without_quotes():
+    # She once wrote every waiting time like this, and lost all her tests.
+    steps = [{"action": "wait", "value": 2000}, {"action": "click", "target": 7}, {"action": "see", "target": "得分 1"}]
+    [kept] = parse(answer(check("暂停", steps))).checks
+    assert [(s.value, s.target) for s in kept.steps] == [("2000", ""), ("", "7"), ("", "得分 1")]
+
+
+async def test_asks_again_if_no_check_can_be_used(run):
+    useless = check("未知动作", [{"action": "eval", "target": "x"}])
+    result, usage = await run(fake(reply(answer(useless, manual=["颜色"])), reply(answer(check()))))
+    assert [c.name for c in result.checklist.checks] == ["能添加"] and len(usage) == 2
+
+
+def test_a_test_may_play_several_rounds():
+    # Three wins on one board took her 34 steps.
+    see = {"action": "see", "target": "X 获胜"}
+    assert parse(answer(check("三种连线", [see] * 40))).checks
+    assert parse(answer(check("没完没了", [see] * 41))) is None
+
+
+def test_an_app_may_have_nothing_to_test():
+    assert parse(answer(manual=["颜色是否好看"])).manual == ["颜色是否好看"]
+
+
 def test_limits_the_number_of_checks():
     assert len(parse(answer(*[check(str(i)) for i in range(20)])).checks) == MAX_CHECKS
+
+
+async def test_asks_again_after_an_unusable_answer(run):
+    result, usage = await run(fake(reply('{"checks": [{"name": "少了括号"'), reply(answer(check()))))
+    assert [c.name for c in result.checklist.checks] == ["能添加"]
+    assert len(usage) == 2 and result.usage == Usage(20, 10, 0)
+    result, usage = await run(fake(reply("抱歉"), reply("抱歉")))
+    assert result.checklist is None and len(usage) == 2
