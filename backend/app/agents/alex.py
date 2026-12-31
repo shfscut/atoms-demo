@@ -36,6 +36,7 @@ SYSTEM = """你是 Alex，前端工程师。你在虚拟文件系统里开发一
 - 样式用 Tailwind 类名；确有需要时可以写普通 CSS 文件，但不能用 @import、@plugin、@config、@apply。
 - 不要创建 index.html、package.json 或挂载 React 的入口文件。
 - 应用没有后端，也不能访问网络。需要保存数据时用 localStorage，读取时要能处理旧的或损坏的数据。
+- 应用在受限的 iframe 里运行：alert、confirm、prompt、window.open、window.print 和 navigator.clipboard 都不能用，确认和提示用页面内的弹层。可以用 Blob 和带 download 属性的链接让用户下载文件。
 - 界面文字用简体中文，在手机和电脑上都能正常使用。
 - 页面可以上下滚动；不要为了塞进一屏而固定高度，元素之间不能互相遮挡。
 - 游戏和计时类应用要等用户点“开始”才运行。
@@ -190,4 +191,4 @@ async def _run_with(llm, task: AlexTask, on_step: OnStep, on_usage: OnUsage) -> 
 
 async def run_alex(task: AlexTask, on_step: OnStep, on_usage: OnUsage) -> AlexResult:
     """Runs the task. If the main model fails, the fallback starts over from the original files."""
-    return await with_fallback(lambda llm: _run_with(llm, task, on_step, on_usage))
+    return await with_fallback(lambda llm: _run_with(llm, task, on_step, on_usage), on_usage)

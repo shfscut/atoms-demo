@@ -1,5 +1,5 @@
 import type { AppMessage, Check, Checklist, CheckResult, Step } from '@/lib/types'
-import { buildSrcdoc, SANDBOX } from './srcdoc'
+import { buildSrcdoc, TEST_SANDBOX } from './srcdoc'
 
 const PAGE_MS = 25_000 // One page load with its steps.
 
@@ -27,7 +27,7 @@ interface PageResult { detail: string; data: Record<string, string> }
 function runPage(html: string, signal: AbortSignal): Promise<PageResult> {
   return new Promise((resolve, reject) => {
     const frame = document.createElement('iframe')
-    frame.setAttribute('sandbox', SANDBOX)
+    frame.setAttribute('sandbox', TEST_SANDBOX)
     frame.setAttribute('aria-hidden', 'true')
     frame.tabIndex = -1
     // It has to count as visible, or games stand still: browsers stop the animation frames of a page that is off-screen,

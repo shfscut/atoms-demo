@@ -45,7 +45,8 @@ log = logging.getLogger(__name__)
 SPEC = "/SPEC.md"
 TESTS = "/TESTS.json"
 OURS = (SPEC, TESTS)  # Kept with each version, but not part of the app.
-TINA_TIMEOUT = 120
+TINA_TIMEOUT = 240  # The visitor can use the app meanwhile.
+BROWSER_TIMEOUT = 30 * 60  # A page in the background does nothing until the visitor returns to it.
 # Said for Alex when he finds a failed test wrong. His own reasons can be wrong too; they are in the model calls.
 UNCHANGED = "检查后没有修改：应用看起来符合需求，可能是测试写错了。请以实际使用为准。"
 USER_MESSAGES = {RunKind.repair: "", RunKind.break_: "", RunKind.retry: "再试一次"}  # Others use the prompt.
@@ -136,8 +137,8 @@ class RunManager:
         break_app: Callable[[Files, str], Awaitable[Files | None]] | None = None,
         run_emma: Callable[..., Awaitable[EmmaResult]] | None = None,
         run_tina: Callable[..., Awaitable[TinaResult]] | None = None,
-        verify_timeout: float = 60,
-        tests_timeout: float = 120,
+        verify_timeout: float = BROWSER_TIMEOUT,
+        tests_timeout: float = BROWSER_TIMEOUT,
         work_timeout: float = 600,
         concurrency: int = 3,
     ):

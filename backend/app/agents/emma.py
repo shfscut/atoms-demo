@@ -74,4 +74,4 @@ async def run_emma(
         unchanged = current_spec and text.strip("`*。. \n") == NO_CHANGE
         return EmmaResult(None if unchanged else text, usage)
 
-    return await with_fallback(ask)
+    return await with_fallback(ask, on_usage)

@@ -62,6 +62,7 @@ target 怎么写：
 
 规则：
 - 最多 {MAX_CHECKS} 个测试，先选最重要的功能；每个测试只验证一件事，步骤尽量少。
+- 下载和选择文件用这些步骤测不了，页面提示“已导出”也不能证明有文件，请写进 manual。
 - 每个测试至少有一个能证明功能正确的 see 或 not_see。
 - 点击禁用的按钮不会报错，只是没有反应；要验证“不能点”，就点它，再用 see 或 not_see 确认页面没有变化。
 - 涉及计算时，自己按文档算出预期结果，确认无误再写。文档没有写明的内容不要测。
@@ -137,4 +138,4 @@ async def run_tina(spec: str, files: Files, current: str | None, on_usage: OnUsa
             log.warning("Tina's answer cannot be used: %r … %r", answer.text[:200], answer.text[-200:])
         return TinaResult(None, total)
 
-    return await with_fallback(ask)
+    return await with_fallback(ask, on_usage)

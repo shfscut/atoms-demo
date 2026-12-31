@@ -10,7 +10,7 @@ from starlette.requests import Request
 
 from app.agents.llm import Usage
 from app.config import get_settings
-from app.models import ACTIVE, Run, RunKind
+from app.models import ACTIVE, Run, RunKind, RunStatus
 
 LOCK = 1  # Any fixed number. It names the database lock that `lock_limits` takes.
 COUNTED = (RunKind.generate, RunKind.edit, RunKind.break_, RunKind.retry)
@@ -46,7 +46,9 @@ async def check_site_cost(db: AsyncSession, in_flight: Decimal) -> None:
 
 async def _check_site(db: AsyncSession, in_flight: Decimal) -> None:
     await check_site_cost(db, in_flight)
-    active = await db.scalar(select(func.count()).select_from(Run).where(Run.status.in_(ACTIVE)))
+    # A run that waits for the browser of its visitor uses nothing, and it may wait for long.
+    working = Run.status.in_(ACTIVE) & (Run.status != RunStatus.verifying)
+    active = await db.scalar(select(func.count()).select_from(Run).where(working))
     if active >= get_settings().max_active_runs:
         raise LimitReached("现在使用的人太多，请稍后再试")
 
