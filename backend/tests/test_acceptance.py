@@ -24,10 +24,11 @@ class FakeTina:
     """Each call takes the next scripted checklist, None for an unusable answer, an exception, or an async function."""
 
     def __init__(self, *script):
-        self.script, self.calls = list(script), []
+        self.script, self.calls, self.requests = list(script), [], []
 
-    async def __call__(self, spec, files, current, on_usage):
+    async def __call__(self, spec, files, current, on_usage, request):
         self.calls.append((spec, files, current))
+        self.requests.append(request)
         step = self.script.pop(0)
         if callable(step):
             step = await step()
@@ -265,7 +266,7 @@ async def test_without_tests_the_app_is_still_delivered(make, project, answer, m
 async def test_tests_that_take_too_long_are_still_paid_for(make, project, monkeypatch):
     monkeypatch.setattr("app.runs.manager.TINA_TIMEOUT", 0.05)
 
-    async def tina(spec, files, current, on_usage):
+    async def tina(spec, files, current, on_usage, request):
         try:
             await hang()
         finally:
@@ -301,7 +302,28 @@ async def test_an_edit_updates_the_tests_only_with_the_spec(make, project):
     await accept(manager, run, await verifying(run), True, True)
     await until(run.id, RunStatus.succeeded)
     spec, _, current = tina.calls[1]
+    assert tina.requests[1] == "加功能"
     assert spec == "规格 2" and Checklist.model_validate_json(current) == checklist("一")
+
+
+async def test_retrying_a_failed_edit_still_updates_the_tests(make, project):
+    tina = FakeTina(checklist("旧"), checklist("新", "旧"))
+    manager = make(APP, *map(app, "1234"), app("好"), tina=tina, specs=("规格 1", "规格 2"))
+    run = await starter(manager, project)()
+    await accept(manager, run, await verifying(run), True)
+    await until(run.id, RunStatus.succeeded)
+
+    run = await starter(manager, project)(RunKind.edit, "加功能")
+    broken = None
+    for _ in range(4):
+        broken = await next_version(run, broken)
+        await manager.report(broken, crash())
+    await until(run.id, RunStatus.failed)
+
+    retry = await manager.retry(project.id, session_id=project.session_id, ip_hash="ip")
+    await accept(manager, retry, await verifying(retry), True, True)
+    await until(retry.id, RunStatus.succeeded)
+    assert tina.requests == ["做一个应用", "加功能"]
 
 
 async def test_broken_app_is_tested_after_its_repair(make, project):

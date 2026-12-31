@@ -353,6 +353,7 @@ class RunManager:
             await self._load_project(job)
         elif run.kind in (RunKind.repair, RunKind.retry):
             job.files, job.base_version_id = run.last_files, run.base_version_id
+            job.spec_changed = await self._tests_are_old(job)
             await self._next_attempt(job, ErrorInfo(**run.last_error), run.app_data)
         elif run.kind == RunKind.break_:
             job.source, job.base_version_id = VersionSource.break_, run.base_version_id
@@ -451,6 +452,15 @@ class RunManager:
                 await check_site_cost(db, self.in_flight())
         except LimitReached as error:
             raise _Failed(str(error) + await self._still_current(job)) from error
+
+    async def _tests_are_old(self, job: _Job) -> bool:
+        """An edit may have failed after Emma changed the spec, but before Tina could update the tests."""
+        async with session_factory()() as db:
+            project = await db.get(Project, job.project_id)
+            current = await db.get(Version, project.current_version_id) if project.current_version_id else None
+        if current is None:
+            return False
+        return current.files.get(TESTS) == job.files.get(TESTS) and current.files.get(SPEC) != job.files.get(SPEC)
 
     async def _load_project(self, job: _Job) -> None:
         """Starts from the current version, or from the latest files if nothing has worked yet."""
@@ -551,7 +561,7 @@ class RunManager:
             async with self._slots, asyncio.timeout(TINA_TIMEOUT):
                 with tracing(job.run_id, "tina"):
                     result = await self._run_tina(
-                        spec, source, current, lambda model, usage: self._spend(job.run_id, model, usage)
+                        spec, source, current, lambda model, usage: self._spend(job.run_id, model, usage), job.prompt
                     )
         except (ModelUnavailable, TimeoutError):
             result = None
