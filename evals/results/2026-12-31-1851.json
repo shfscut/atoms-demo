@@ -1,0 +1,151 @@
+{
+ "commit": "58e5310 加未提交的修改",
+ "versions": {
+  "code": [
+   "fa5fadcbcd25"
+  ],
+  "models": [
+   "kimi-k3.1-pro"
+  ],
+  "prompt_alex": [
+   "473f698faf59"
+  ],
+  "prompt_emma": [
+   "2b575801a5ff"
+  ],
+  "prompt_tina": [
+   "5b67b4746db5"
+  ]
+ },
+ "spent_cny": 1.81,
+ "results": [
+  {
+   "key": "todo",
+   "attempt": 1,
+   "stages": {
+    "generate": {
+     "status": "succeeded",
+     "reason": null,
+     "seconds": 98,
+     "seconds_until_usable": 65,
+     "cost_cny": 0.72,
+     "tokens": [
+      24165,
+      5943
+     ],
+     "model": "kimi-k3.1-pro",
+     "errors": [],
+     "own_tests": [
+      {
+       "count": 6,
+       "failed": []
+      }
+     ],
+     "checks": [
+      {
+       "name": "添加后显示并计数",
+       "ok": true
+      },
+      {
+       "name": "勾选后按未完成筛选",
+       "ok": true
+      },
+      {
+       "name": "只删除选中的一条",
+       "ok": true
+      },
+      {
+       "name": "刷新后内容和状态都在",
+       "ok": true
+      }
+     ]
+    },
+    "edit": {
+     "status": "succeeded",
+     "reason": null,
+     "seconds": 58,
+     "seconds_until_usable": 32,
+     "cost_cny": 0.74,
+     "tokens": [
+      39361,
+      3377
+     ],
+     "model": "kimi-k3.1-pro",
+     "errors": [],
+     "own_tests": [
+      {
+       "count": 8,
+       "failed": []
+      }
+     ],
+     "checks": [
+      {
+       "name": "添加后显示并计数",
+       "ok": true
+      },
+      {
+       "name": "勾选后按未完成筛选",
+       "ok": true
+      },
+      {
+       "name": "只删除选中的一条",
+       "ok": true
+      },
+      {
+       "name": "刷新后内容和状态都在",
+       "ok": true
+      },
+      {
+       "name": "清除已完成只删已完成的",
+       "ok": true
+      }
+     ]
+    },
+    "break": {
+     "status": "succeeded",
+     "reason": null,
+     "seconds": 25,
+     "seconds_until_usable": 16,
+     "cost_cny": 0.35,
+     "tokens": [
+      23950,
+      534
+     ],
+     "model": "kimi-k3.1-pro",
+     "errors": [
+      "runtime"
+     ],
+     "own_tests": [
+      {
+       "count": 8,
+       "failed": []
+      }
+     ],
+     "checks": [
+      {
+       "name": "添加后显示并计数",
+       "ok": true
+      },
+      {
+       "name": "勾选后按未完成筛选",
+       "ok": true
+      },
+      {
+       "name": "只删除选中的一条",
+       "ok": true
+      },
+      {
+       "name": "刷新后内容和状态都在",
+       "ok": true
+      },
+      {
+       "name": "清除已完成只删已完成的",
+       "ok": true
+      }
+     ]
+    }
+   },
+   "project_id": "df00022183564b419e9d29f8e015470f"
+  }
+ ]
+}
