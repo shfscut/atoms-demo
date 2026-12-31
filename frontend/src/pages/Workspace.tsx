@@ -139,20 +139,22 @@ export function Workspace({ projectId }: { projectId: string }) {
                   loaded.reload()
                 }}
               />
-              <Button
-                variant="outline"
-                className="border-bad/40 text-bad hover:bg-bad-soft hover:text-bad"
-                title="故意改坏代码，看它怎么发现并修好"
-                disabled={breaking || Boolean(run) || viewed !== null || shown?.status !== 'ok' || project.limit !== null}
-                onClick={async () => {
-                  setTab('app')
-                  setBreaking(true)
-                  await act(change(api.break))
-                  setBreaking(false)
-                }}
-              >
-                💥 弄坏它
-              </Button>
+              {/* A disabled button shows no tooltip, so the tooltip is around it. */}
+              <span title={project.limit ?? '故意改坏代码，看它怎么发现并修好'}>
+                <Button
+                  variant="outline"
+                  className="border-bad/40 text-bad hover:bg-bad-soft hover:text-bad"
+                  disabled={breaking || Boolean(run) || viewed !== null || shown?.status !== 'ok' || project.limit !== null}
+                  onClick={async () => {
+                    setTab('app')
+                    setBreaking(true)
+                    await act(change(api.break))
+                    setBreaking(false)
+                  }}
+                >
+                  💥 弄坏它
+                </Button>
+              </span>
             </div>
           </div>
           {notice && <p role="alert" className="mx-4 mb-2 rounded-lg bg-bad-soft px-3 py-2 text-bad">{notice}</p>}
