@@ -1,10 +1,12 @@
+import json
 import logging
-from collections.abc import Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass
 from typing import Literal
 
 import openai
 from langchain_core.messages import AIMessage
+from langchain_core.outputs import ChatGenerationChunk
 from langchain_deepseek import ChatDeepSeek
 
 from app.config import get_settings
@@ -36,11 +38,40 @@ class Usage:
 OnUsage = Callable[[str, Usage], None]  # model name, tokens
 
 
-class ReasoningChat(ChatDeepSeek):
-    """Sends `reasoning_content` back to the API.
+def estimate_tokens(text: str) -> int:
+    """Rather too many than too few: for a real request with Chinese text and code it gave a fifth more than the API."""
+    ascii_only = sum(map(str.isascii, text))
+    return len(text) - ascii_only + ascii_only // 3
 
-    Kimi and DeepSeek require it in multi-turn tool use. langchain-deepseek reads it but drops it from requests.
+
+class ReasoningChat(ChatDeepSeek):
+    """Sends `reasoning_content` back to the API, and accounts for answers that are cut off.
+
+    Kimi and DeepSeek require the reasoning in multi-turn tool use. langchain-deepseek reads it but drops it from requests.
     """
+
+    on_cut_off: OnUsage | None = None
+
+    async def _astream(self, messages, stop=None, run_manager=None, **kwargs) -> AsyncIterator[ChatGenerationChunk]:
+        """The API reports the usage at the very end, so a call that is cancelled or dropped has to be estimated."""
+        received: list[str] = []
+        finished, refused = False, False
+        try:
+            async for chunk in super()._astream(messages, stop=stop, run_manager=run_manager, **kwargs):
+                message = chunk.message
+                finished = finished or bool(message.usage_metadata)
+                received += [message.text, message.additional_kwargs.get("reasoning_content") or ""]
+                received += [call["args"] or "" for call in message.tool_call_chunks]
+                yield chunk
+        except Exception:
+            refused = not received  # Without any answer there is nothing to pay for.
+            raise
+        finally:
+            if self.on_cut_off and not finished and not refused:
+                payload = self._get_request_payload(messages, stop=stop, **kwargs)
+                sent = json.dumps([payload["messages"], payload.get("tools")], ensure_ascii=False)
+                usage = Usage(estimate_tokens(sent), estimate_tokens("".join(received)))
+                self.on_cut_off(self.model_name, usage)
 
     def _get_request_payload(self, input_, *, stop=None, **kwargs):
         payload = super()._get_request_payload(input_, stop=stop, **kwargs)
@@ -78,12 +109,17 @@ def is_outage(error: Exception) -> bool:
     return isinstance(error, openai.APIConnectionError)
 
 
-async def with_fallback[T](attempt: Callable[[ReasoningChat], Awaitable[T]]) -> T:
-    """Runs the attempt with the main model, and again from the start with the fallback if the main one is down."""
+async def with_fallback[T](attempt: Callable[[ReasoningChat], Awaitable[T]], on_cut_off: OnUsage) -> T:
+    """Runs the attempt with the main model, and again from the start with the fallback if the main one is down.
+
+    The attempt reports the usage of complete answers itself. `on_cut_off` gets an estimate for all others.
+    """
     for which in ("main", "fallback"):
         llm = make_llm(which)
         if llm is None:
             continue
+        if isinstance(llm, ReasoningChat):
+            llm.on_cut_off = on_cut_off
         try:
             return await attempt(llm)
         except Exception as error:

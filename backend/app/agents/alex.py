@@ -188,4 +188,4 @@ async def _run_with(llm, task: AlexTask, on_step: OnStep, on_usage: OnUsage) -> 
 
 async def run_alex(task: AlexTask, on_step: OnStep, on_usage: OnUsage) -> AlexResult:
     """Runs the task. If the main model fails, the fallback starts over from the original files."""
-    return await with_fallback(lambda llm: _run_with(llm, task, on_step, on_usage))
+    return await with_fallback(lambda llm: _run_with(llm, task, on_step, on_usage), on_usage)

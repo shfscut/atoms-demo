@@ -8,7 +8,7 @@ import pytest_asyncio
 from app.agents.llm import ModelUnavailable, Usage
 from app.agents.tina import Check, Checklist, TinaResult
 from app.models import Run, RunKind, RunStatus, VersionStatus
-from app.runs.manager import TESTS, Report, RunManager, CheckReport, CheckResult
+from app.runs.manager import TESTS, TINA_TIMEOUT, Report, RunManager, CheckReport, CheckResult
 from tests.helpers import APP, FINISHED, FakeAlex, current_of, events_of, fake_build, get, starter, until, versions_of
 from tests.test_manager import NEW, OK, FakeEmma, app, breaker, crash, next_version, runs_of, start_break, verifying
 
@@ -239,6 +239,29 @@ async def test_without_tests_the_app_is_still_delivered(make, project, answer, m
     assert await check_events(run.id) == []
     steps = [d["action"] for t, d in await events_of(run.id) if t == "step" and d["agent"] == "tina"]
     assert steps == ["start", "failed"]
+
+
+async def test_tests_that_take_too_long_are_still_paid_for(make, project, monkeypatch):
+    monkeypatch.setattr("app.runs.manager.TINA_TIMEOUT", 0.05)
+
+    async def tina(spec, files, current, on_usage):
+        try:
+            await hang()
+        finally:
+            on_usage("kimi-k3.1-pro", Usage(1_000_000, 0, 0))
+
+    manager = make(APP, tina=tina)
+    run = await starter(manager, project)()
+    before = manager._spending[run.id].cost
+    await manager.report(await verifying(run), OK)
+    done = await until(run.id, *FINISHED)
+    assert done.status == RunStatus.succeeded
+    assert done.cost_cny - before >= 13
+
+
+def test_tina_has_time_for_a_large_app():
+    """For a kanban board of 600 lines she needed between 64 and more than 120 seconds."""
+    assert TINA_TIMEOUT == 240
 
 
 async def test_an_edit_updates_the_tests_only_with_the_spec(make, project):

@@ -123,4 +123,4 @@ async def run_tina(spec: str, files: Files, current: str | None, on_usage: OnUsa
         on_usage(llm.model_name, usage)
         return TinaResult(parse(answer.text), usage)
 
-    return await with_fallback(ask)
+    return await with_fallback(ask, on_usage)

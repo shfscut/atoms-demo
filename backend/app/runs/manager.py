@@ -44,7 +44,7 @@ log = logging.getLogger(__name__)
 SPEC = "/SPEC.md"
 TESTS = "/TESTS.json"
 OURS = (SPEC, TESTS)  # Kept with each version, but not part of the app.
-TINA_TIMEOUT = 120
+TINA_TIMEOUT = 240  # The visitor can use the app meanwhile.
 BROWSER_TIMEOUT = 30 * 60  # A page in the background does nothing until the visitor returns to it.
 USER_MESSAGES = {RunKind.repair: "", RunKind.break_: "", RunKind.retry: "再试一次"}  # Others use the prompt.
 
