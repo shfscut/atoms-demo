@@ -1,0 +1,108 @@
+{
+ "commit": "b4b9157",
+ "versions": {
+  "code": [
+   "466441d4201d"
+  ],
+  "models": [
+   "kimi-k3.1-pro"
+  ],
+  "prompt_alex": [
+   "473f698faf59"
+  ],
+  "prompt_emma": [
+   "2b575801a5ff"
+  ],
+  "prompt_tina": [
+   "f9dc4352631c"
+  ]
+ },
+ "spent_cny": 1.71,
+ "results": [
+  {
+   "key": "ledger",
+   "attempt": 1,
+   "stages": {
+    "generate": {
+     "status": "succeeded",
+     "reason": null,
+     "seconds": 107,
+     "seconds_until_usable": 77,
+     "cost_cny": 0.83,
+     "tokens": [
+      27573,
+      6889
+     ],
+     "model": "kimi-k3.1-pro",
+     "errors": [],
+     "own_tests": [
+      {
+       "count": 6,
+       "failed": []
+      }
+     ],
+     "checks": [
+      {
+       "name": "收支和结余正确",
+       "ok": true
+      },
+      {
+       "name": "小数相加没有误差",
+       "ok": true
+      },
+      {
+       "name": "删除后重新统计",
+       "ok": true
+      },
+      {
+       "name": "刷新后还在",
+       "ok": true
+      }
+     ]
+    },
+    "edit": {
+     "status": "succeeded",
+     "reason": null,
+     "seconds": 72,
+     "seconds_until_usable": 52,
+     "cost_cny": 0.88,
+     "tokens": [
+      45577,
+      4208
+     ],
+     "model": "kimi-k3.1-pro",
+     "errors": [],
+     "own_tests": [
+      {
+       "count": 6,
+       "failed": []
+      }
+     ],
+     "checks": [
+      {
+       "name": "收支和结余正确",
+       "ok": true
+      },
+      {
+       "name": "小数相加没有误差",
+       "ok": true
+      },
+      {
+       "name": "删除后重新统计",
+       "ok": true
+      },
+      {
+       "name": "刷新后还在",
+       "ok": true
+      },
+      {
+       "name": "搜索只影响列表",
+       "ok": true
+      }
+     ]
+    }
+   },
+   "project_id": "dda823a96a274a299aa811b736649947"
+  }
+ ]
+}
