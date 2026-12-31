@@ -1,5 +1,5 @@
 import { isActive } from './project'
-import type { Run } from './types'
+import type { Run, Version } from './types'
 
 export interface Line { state: 'ok' | 'run' | 'bad'; text: string; code?: string; detail?: string }
 export interface Block { who: string; note: string; lines: Line[]; reply?: string }
@@ -30,8 +30,8 @@ export function draftSpec(run: Run): string | null {
   return event?.type === 'step' ? (event.data.content ?? null) : null
 }
 
-/** Turns a run's events into what the chat shows. */
-export function describeRun(run: Run): Block[] {
+/** Turns a run's events into what the chat shows. A version may have been verified after its run had ended. */
+export function describeRun(run: Run, versions: Version[] = []): Block[] {
   const blocks: Block[] = []
   const block = () => {
     if (!blocks.length && run.kind === 'break') blocks.push({ who: '演示', note: '人为破坏', lines: [] })
@@ -70,7 +70,9 @@ export function describeRun(run: Run): Block[] {
       else if (action === 'build') add('ok', '检查代码')
       else if (FILE_ACTIONS[action]) add('ok', FILE_ACTIONS[action], fileName(path))
     } else if (event.type === 'version') {
-      const { number, status, source } = event.data
+      const { id, number, source } = event.data
+      const verifiedLater = event.data.status === 'unverified' && versions.some(v => v.id === id && v.status === 'ok')
+      const status = verifiedLater ? 'ok' : event.data.status
       if (source === 'break' && status === 'pending') add('ok', `故意改坏代码，生成版本 ${number}`)
       else if (source === 'break' && status === 'ok') add('ok', `版本 ${number} 没有崩溃，换一种方式`)
       else if (status === 'pending') add('ok', '打包通过')

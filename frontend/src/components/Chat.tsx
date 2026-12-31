@@ -1,7 +1,7 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { describeRun, lastError, type Line } from '@/lib/steps'
-import type { Run, RunKind } from '@/lib/types'
+import type { Run, RunKind, Version } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
 const MARK = { ok: '✓', run: '●', bad: '!' }
@@ -28,11 +28,12 @@ function Step({ line }: { line: Line }) {
 
 interface ChatProps {
   runs: Run[]
+  versions: Version[]
   onRetry(): void
   children: ReactNode
 }
 
-export function Chat({ runs, onRetry, children }: ChatProps) {
+export function Chat({ runs, versions, onRetry, children }: ChatProps) {
   const last = runs.at(-1)
   const canRetry = last && ['failed', 'interrupted'].includes(last.status) && lastError(last) !== null
   const log = useRef<HTMLDivElement>(null)
@@ -51,7 +52,7 @@ export function Chat({ runs, onRetry, children }: ChatProps) {
                 {said(run)}
               </p>
             )}
-            {describeRun(run).map((block, i) => (
+            {describeRun(run, versions).map((block, i) => (
               <section key={i} className="mb-4">
                 <h3 className="mb-1 font-semibold">
                   {block.who} <small className="text-xs font-normal text-muted-foreground">{block.note}</small>

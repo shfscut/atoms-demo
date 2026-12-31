@@ -109,7 +109,7 @@ export function Workspace({ projectId }: { projectId: string }) {
       </header>
       <div className="grid min-h-0 flex-1 md:grid-cols-[minmax(300px,380px)_1fr]">
         <div className={cn('min-h-0', side !== 'chat' && 'max-md:hidden')}>
-          <Chat runs={project.runs} onRetry={() => act(api.retry(project.id))}>
+          <Chat runs={project.runs} versions={project.versions} onRetry={() => act(api.retry(project.id))}>
             <Composer
               project={project}
               run={run}

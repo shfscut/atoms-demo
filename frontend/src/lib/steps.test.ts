@@ -50,6 +50,12 @@ test('unverified', () => {
   expect(lines(r).at(-1)).toEqual(['bad', '版本 1 还没验证完，打开预览时会自动继续', ''])
 })
 
+test('unverified, but verified when the visitor came back', () => {
+  const r = run('unverified', status('working'), version('pending'), version('unverified'), ['done', { status: 'unverified', reason: null }])
+  const now = { id: 'v', number: 1, source: 'generate', status: 'ok', run_id: 'r', base_version_id: null, created_at: '' } as const
+  expect(describeRun(r, [now]).at(-1)!.lines.at(-1)).toEqual({ state: 'ok', text: '运行正常，已生成版本 1' })
+})
+
 const crash: [string, object] = ['error', { kind: 'runtime', name: 'TypeError', message: 'x is undefined' }]
 
 test('a crash during verification and its repair', () => {
