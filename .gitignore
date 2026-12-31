@@ -8,3 +8,6 @@ dist/
 __pycache__/
 .pytest_cache/
 .DS_Store
+
+# What the models said in failed evaluations. It can be long.
+evals/calls/

@@ -1,0 +1,54 @@
+[
+ {
+  "key": "todo",
+  "attempt": 1,
+  "stage": "break",
+  "count": 5,
+  "failed": [],
+  "changed": []
+ },
+ {
+  "key": "snake",
+  "attempt": 1,
+  "stage": "break",
+  "count": 5,
+  "failed": [],
+  "changed": []
+ },
+ {
+  "key": "mortgage",
+  "attempt": 1,
+  "stage": "break",
+  "count": 4,
+  "failed": [],
+  "changed": []
+ },
+ {
+  "key": "ledger",
+  "attempt": 1,
+  "stage": "edit",
+  "count": 5,
+  "failed": [],
+  "changed": [
+   "收支和结余正确",
+   "删除后重新统计",
+   "刷新后还在"
+  ]
+ },
+ {
+  "key": "quiz",
+  "attempt": 1,
+  "stage": "edit",
+  "count": 4,
+  "failed": [],
+  "changed": []
+ },
+ {
+  "key": "tictactoe",
+  "attempt": 1,
+  "stage": "edit",
+  "count": 6,
+  "failed": [],
+  "changed": []
+ }
+]

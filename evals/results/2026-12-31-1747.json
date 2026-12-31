@@ -1,0 +1,667 @@
+{
+ "commit": "f25dcfd 加未提交的修改",
+ "versions": {
+  "code": [
+   "7e6a917bc519"
+  ],
+  "models": [
+   "kimi-k3.1-pro"
+  ],
+  "prompt_alex": [
+   "f0d5e40a35af"
+  ],
+  "prompt_emma": [
+   "2b575801a5ff"
+  ],
+  "prompt_tina": [
+   "37a1fb33c3db"
+  ]
+ },
+ "spent_cny": 10.61,
+ "results": [
+  {
+   "key": "todo",
+   "attempt": 1,
+   "stages": {
+    "generate": {
+     "status": "succeeded",
+     "reason": null,
+     "seconds": 63,
+     "seconds_until_usable": 39,
+     "cost_cny": 0.55,
+     "tokens": [
+      20867,
+      4160
+     ],
+     "model": "kimi-k3.1-pro",
+     "errors": [],
+     "own_tests": [
+      {
+       "count": 6,
+       "failed": []
+      }
+     ],
+     "checks": [
+      {
+       "name": "添加后显示并计数",
+       "ok": true
+      },
+      {
+       "name": "勾选后按未完成筛选",
+       "ok": true
+      },
+      {
+       "name": "只删除选中的一条",
+       "ok": true
+      },
+      {
+       "name": "刷新后内容和状态都在",
+       "ok": true
+      }
+     ]
+    },
+    "edit": {
+     "status": "succeeded",
+     "reason": null,
+     "seconds": 57,
+     "seconds_until_usable": 42,
+     "cost_cny": 0.68,
+     "tokens": [
+      37682,
+      2756
+     ],
+     "model": "kimi-k3.1-pro",
+     "errors": [],
+     "own_tests": [
+      {
+       "count": 6,
+       "failed": []
+      }
+     ],
+     "checks": [
+      {
+       "name": "添加后显示并计数",
+       "ok": true
+      },
+      {
+       "name": "勾选后按未完成筛选",
+       "ok": true
+      },
+      {
+       "name": "只删除选中的一条",
+       "ok": true
+      },
+      {
+       "name": "刷新后内容和状态都在",
+       "ok": true
+      },
+      {
+       "name": "清除已完成只删已完成的",
+       "ok": true
+      }
+     ]
+    },
+    "break": {
+     "status": "succeeded",
+     "reason": null,
+     "seconds": 23,
+     "seconds_until_usable": 18,
+     "cost_cny": 0.25,
+     "tokens": [
+      17372,
+      282
+     ],
+     "model": "kimi-k3.1-pro",
+     "errors": [
+      "runtime"
+     ],
+     "own_tests": [
+      {
+       "count": 6,
+       "failed": []
+      }
+     ],
+     "checks": [
+      {
+       "name": "添加后显示并计数",
+       "ok": true
+      },
+      {
+       "name": "勾选后按未完成筛选",
+       "ok": true
+      },
+      {
+       "name": "只删除选中的一条",
+       "ok": true
+      },
+      {
+       "name": "刷新后内容和状态都在",
+       "ok": true
+      },
+      {
+       "name": "清除已完成只删已完成的",
+       "ok": true
+      }
+     ]
+    }
+   },
+   "project_id": "cbabdb1cffce41f0a23c40d9a91a3cac"
+  },
+  {
+   "key": "snake",
+   "attempt": 1,
+   "stages": {
+    "generate": {
+     "status": "succeeded",
+     "reason": null,
+     "seconds": 111,
+     "seconds_until_usable": 78,
+     "cost_cny": 0.76,
+     "tokens": [
+      24477,
+      6488
+     ],
+     "model": "kimi-k3.1-pro",
+     "errors": [],
+     "own_tests": [
+      {
+       "count": 4,
+       "failed": []
+      }
+     ],
+     "checks": [
+      {
+       "name": "不点开始就不动，开始后会撞墙结束",
+       "ok": true
+      },
+      {
+       "name": "暂停后停住",
+       "ok": true
+      },
+      {
+       "name": "结束后可以重新开始",
+       "ok": true
+      },
+      {
+       "name": "转向后不再撞原来的墙",
+       "ok": true
+      }
+     ]
+    },
+    "edit": {
+     "status": "succeeded",
+     "reason": null,
+     "seconds": 85,
+     "seconds_until_usable": 66,
+     "cost_cny": 0.81,
+     "tokens": [
+      44832,
+      3408
+     ],
+     "model": "kimi-k3.1-pro",
+     "errors": [],
+     "own_tests": [
+      {
+       "count": 4,
+       "failed": []
+      }
+     ],
+     "checks": [
+      {
+       "name": "不点开始就不动，开始后会撞墙结束",
+       "ok": true
+      },
+      {
+       "name": "暂停后停住",
+       "ok": true
+      },
+      {
+       "name": "结束后可以重新开始",
+       "ok": true
+      },
+      {
+       "name": "转向后不再撞原来的墙",
+       "ok": true
+      },
+      {
+       "name": "选快速后能正常玩到结束",
+       "ok": true
+      }
+     ]
+    },
+    "break": {
+     "status": "succeeded",
+     "reason": null,
+     "seconds": 23,
+     "seconds_until_usable": 15,
+     "cost_cny": 0.32,
+     "tokens": [
+      22761,
+      343
+     ],
+     "model": "kimi-k3.1-pro",
+     "errors": [
+      "runtime"
+     ],
+     "own_tests": [
+      {
+       "count": 4,
+       "failed": []
+      }
+     ],
+     "checks": [
+      {
+       "name": "不点开始就不动，开始后会撞墙结束",
+       "ok": true
+      },
+      {
+       "name": "暂停后停住",
+       "ok": true
+      },
+      {
+       "name": "结束后可以重新开始",
+       "ok": true
+      },
+      {
+       "name": "转向后不再撞原来的墙",
+       "ok": true
+      },
+      {
+       "name": "选快速后能正常玩到结束",
+       "ok": true
+      }
+     ]
+    }
+   },
+   "project_id": "fb9a40dc271b445fb79f8a6e59cb5143"
+  },
+  {
+   "key": "mortgage",
+   "attempt": 1,
+   "stages": {
+    "generate": {
+     "status": "succeeded",
+     "reason": null,
+     "seconds": 147,
+     "seconds_until_usable": 115,
+     "cost_cny": 1.04,
+     "tokens": [
+      37134,
+      8165
+     ],
+     "model": "kimi-k3.1-pro",
+     "errors": [],
+     "own_tests": [
+      {
+       "count": 6,
+       "failed": []
+      }
+     ],
+     "checks": [
+      {
+       "name": "100 万 3.6% 30 年",
+       "ok": true
+      },
+      {
+       "name": "50 万 4.2% 20 年",
+       "ok": true
+      },
+      {
+       "name": "利率为 0 也能算",
+       "ok": true
+      }
+     ]
+    },
+    "edit": {
+     "status": "succeeded",
+     "reason": null,
+     "seconds": 86,
+     "seconds_until_usable": 48,
+     "cost_cny": 1.01,
+     "tokens": [
+      52889,
+      4763
+     ],
+     "model": "kimi-k3.1-pro",
+     "errors": [
+      "test"
+     ],
+     "own_tests": [
+      {
+       "count": 6,
+       "failed": [
+        "修改输入保留原结果并在再次计算后更新：不应看到“20,000.00”，但仍然看得到"
+       ]
+      }
+     ],
+     "checks": [
+      {
+       "name": "100 万 3.6% 30 年",
+       "ok": true
+      },
+      {
+       "name": "50 万 4.2% 20 年",
+       "ok": true
+      },
+      {
+       "name": "利率为 0 也能算",
+       "ok": true
+      },
+      {
+       "name": "还款总额正确",
+       "ok": true
+      }
+     ]
+    },
+    "break": {
+     "status": "succeeded",
+     "reason": null,
+     "seconds": 49,
+     "seconds_until_usable": 18,
+     "cost_cny": 0.6,
+     "tokens": [
+      39019,
+      1406
+     ],
+     "model": "kimi-k3.1-pro",
+     "errors": [
+      "runtime",
+      "test"
+     ],
+     "own_tests": [
+      {
+       "count": 6,
+       "failed": [
+        "修改输入保留原结果并在再次计算后更新：不应看到“20,000.00”，但仍然看得到"
+       ]
+      }
+     ],
+     "checks": [
+      {
+       "name": "100 万 3.6% 30 年",
+       "ok": true
+      },
+      {
+       "name": "50 万 4.2% 20 年",
+       "ok": true
+      },
+      {
+       "name": "利率为 0 也能算",
+       "ok": true
+      },
+      {
+       "name": "还款总额正确",
+       "ok": true
+      }
+     ]
+    }
+   },
+   "project_id": "2a3ea88962ce48d09b3176e045d792e2"
+  },
+  {
+   "key": "ledger",
+   "attempt": 1,
+   "stages": {
+    "generate": {
+     "status": "succeeded",
+     "reason": null,
+     "seconds": 128,
+     "seconds_until_usable": 96,
+     "cost_cny": 0.89,
+     "tokens": [
+      27927,
+      7756
+     ],
+     "model": "kimi-k3.1-pro",
+     "errors": [],
+     "own_tests": [
+      {
+       "count": 6,
+       "failed": []
+      }
+     ],
+     "checks": [
+      {
+       "name": "收支和结余正确",
+       "ok": true
+      },
+      {
+       "name": "小数相加没有误差",
+       "ok": true
+      },
+      {
+       "name": "删除后重新统计",
+       "ok": true
+      },
+      {
+       "name": "刷新后还在",
+       "ok": true
+      }
+     ]
+    },
+    "edit": {
+     "status": "succeeded",
+     "reason": null,
+     "seconds": 127,
+     "seconds_until_usable": 52,
+     "cost_cny": 1.08,
+     "tokens": [
+      55215,
+      5391
+     ],
+     "model": "kimi-k3.1-pro",
+     "errors": [
+      "test"
+     ],
+     "own_tests": [
+      {
+       "count": 6,
+       "failed": [
+        "记录一笔支出和一笔收入后正确显示记录及汇总：应当看到“−¥20.00”，但没有看到",
+        "删除支出后立即更新列表和汇总且无需确认：点击“删除午餐记录”，找不到这个元素",
+        "刷新页面后保留未删除的记录和汇总：应当看到“午餐”，但没有看到",
+        "搜索备注只筛选列表且不影响汇总：应当看到“午餐”，但没有看到"
+       ]
+      }
+     ],
+     "checks": [
+      {
+       "name": "收支和结余正确",
+       "ok": false,
+       "detail": "应当看到“工资”，但没有看到\n当时页面上的文字：记账本轻松记录每一笔收支结余¥70.30元总收入¥100.50总支出¥30.20记一笔支出收入金额¥0.00元金额须大于0，最多两位小数备注（选填）这笔钱花在哪里？记一笔收支记录共2笔午餐无匹配记录数据仅保存在当前浏览器中"
+      },
+      {
+       "name": "小数相加没有误差",
+       "ok": true
+      },
+      {
+       "name": "删除后重新统计",
+       "ok": false,
+       "detail": "点击“午餐”旁的“删除”，找不到这个元素\n当时页面上的文字：记账本轻松记录每一笔收支结余¥70.30元总收入¥100.50总支出¥30.20记一笔支出收入金额¥0.00元金额须大于0，最多两位小数备注（选填）这笔钱花在哪里？记一笔收支记录共2笔午餐无匹配记录数据仅保存在当前浏览器中"
+      },
+      {
+       "name": "刷新后还在",
+       "ok": false,
+       "detail": "应当看到“工资”，但没有看到\n当时页面上的文字：记账本轻松记录每一笔收支结余¥70.30元总收入¥100.50总支出¥30.20记一笔支出收入金额¥0.00元金额须大于0，最多两位小数备注（选填）这笔钱花在哪里？记一笔收支记录共2笔搜索备注无备注支出−¥30.20无备注收入+¥100.50数据仅保存在当前浏览器中"
+      },
+      {
+       "name": "搜索只影响列表",
+       "ok": true
+      }
+     ]
+    }
+   },
+   "project_id": "b24376dc9c5d44aba9570c7d25b5942c"
+  },
+  {
+   "key": "quiz",
+   "attempt": 1,
+   "stages": {
+    "generate": {
+     "status": "succeeded",
+     "reason": null,
+     "seconds": 78,
+     "seconds_until_usable": 57,
+     "cost_cny": 0.72,
+     "tokens": [
+      35866,
+      3733
+     ],
+     "model": "kimi-k3.1-pro",
+     "errors": [],
+     "own_tests": [
+      {
+       "count": 5,
+       "failed": []
+      }
+     ],
+     "checks": [
+      {
+       "name": "全对得 3 分",
+       "ok": true
+      },
+      {
+       "name": "答错一题得 2 分",
+       "ok": true
+      },
+      {
+       "name": "再来一次会清空上次的答案",
+       "ok": true
+      }
+     ]
+    },
+    "edit": {
+     "status": "succeeded",
+     "reason": null,
+     "seconds": 53,
+     "seconds_until_usable": 36,
+     "cost_cny": 0.54,
+     "tokens": [
+      28903,
+      2469
+     ],
+     "model": "kimi-k3.1-pro",
+     "errors": [],
+     "own_tests": [
+      {
+       "count": 6,
+       "failed": []
+      }
+     ],
+     "checks": [
+      {
+       "name": "全对得 3 分",
+       "ok": true
+      },
+      {
+       "name": "答错一题得 2 分",
+       "ok": true
+      },
+      {
+       "name": "再来一次会清空上次的答案",
+       "ok": true
+      },
+      {
+       "name": "回去改答案后按新答案计分",
+       "ok": true
+      }
+     ]
+    }
+   },
+   "project_id": "19ee6626fdce46db81c21cb141cf8cc6"
+  },
+  {
+   "key": "tictactoe",
+   "attempt": 1,
+   "stages": {
+    "generate": {
+     "status": "succeeded",
+     "reason": null,
+     "seconds": 93,
+     "seconds_until_usable": 64,
+     "cost_cny": 0.58,
+     "tokens": [
+      19693,
+      4734
+     ],
+     "model": "kimi-k3.1-pro",
+     "errors": [],
+     "own_tests": [
+      {
+       "count": 6,
+       "failed": []
+      }
+     ],
+     "checks": [
+      {
+       "name": "轮流落子",
+       "ok": true
+      },
+      {
+       "name": "X 横线获胜",
+       "ok": true
+      },
+      {
+       "name": "O 横线获胜",
+       "ok": true
+      },
+      {
+       "name": "下满是平局",
+       "ok": true
+      },
+      {
+       "name": "重新开始",
+       "ok": true
+      }
+     ]
+    },
+    "edit": {
+     "status": "succeeded",
+     "reason": null,
+     "seconds": 71,
+     "seconds_until_usable": 48,
+     "cost_cny": 0.77,
+     "tokens": [
+      35720,
+      4541
+     ],
+     "model": "kimi-k3.1-pro",
+     "errors": [],
+     "own_tests": [
+      {
+       "count": 6,
+       "failed": []
+      }
+     ],
+     "checks": [
+      {
+       "name": "轮流落子",
+       "ok": true
+      },
+      {
+       "name": "X 横线获胜",
+       "ok": true
+      },
+      {
+       "name": "O 横线获胜",
+       "ok": true
+      },
+      {
+       "name": "下满是平局",
+       "ok": true
+      },
+      {
+       "name": "重新开始",
+       "ok": true
+      },
+      {
+       "name": "比分累计并保留",
+       "ok": true
+      }
+     ]
+    }
+   },
+   "project_id": "06b9075497b1495883012c624b6d49cb"
+  }
+ ]
+}

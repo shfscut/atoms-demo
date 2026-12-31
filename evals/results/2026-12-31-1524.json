@@ -1,0 +1,242 @@
+{
+ "spent_cny": 4.19,
+ "results": [
+  {
+   "key": "todo",
+   "attempt": 1,
+   "stages": {
+    "generate": {
+     "status": "succeeded",
+     "reason": null,
+     "seconds": 92,
+     "seconds_until_usable": 62,
+     "cost_cny": 0.61,
+     "tokens": [
+      21486,
+      4895
+     ],
+     "model": "kimi-k3.1-pro",
+     "errors": [],
+     "own_tests": [
+      {
+       "count": 6,
+       "failed": []
+      }
+     ],
+     "checks": [
+      {
+       "name": "添加后显示并计数",
+       "ok": true
+      },
+      {
+       "name": "勾选后按未完成筛选",
+       "ok": true
+      },
+      {
+       "name": "只删除选中的一条",
+       "ok": true
+      },
+      {
+       "name": "刷新后内容和状态都在",
+       "ok": true
+      }
+     ]
+    }
+   },
+   "project_id": "1373c9395c61429a89ede7de6e42ef9a"
+  },
+  {
+   "key": "snake",
+   "attempt": 1,
+   "stages": {
+    "generate": {
+     "status": "succeeded",
+     "reason": null,
+     "seconds": 196,
+     "seconds_until_usable": 111,
+     "cost_cny": 0.96,
+     "tokens": [
+      26319,
+      9040
+     ],
+     "model": "kimi-k3.1-pro",
+     "errors": [],
+     "own_tests": [
+      {
+       "count": 6,
+       "failed": []
+      }
+     ],
+     "checks": [
+      {
+       "name": "不点开始就不动，开始后会撞墙结束",
+       "ok": true
+      },
+      {
+       "name": "暂停后停住",
+       "ok": true
+      },
+      {
+       "name": "结束后可以重新开始",
+       "ok": true
+      },
+      {
+       "name": "转向后不再撞原来的墙",
+       "ok": true
+      }
+     ]
+    }
+   },
+   "project_id": "4638353ecaeb4b2094be75e1a37d9b0c"
+  },
+  {
+   "key": "ledger",
+   "attempt": 1,
+   "stages": {
+    "generate": {
+     "status": "succeeded",
+     "reason": null,
+     "seconds": 182,
+     "seconds_until_usable": 88,
+     "cost_cny": 1.55,
+     "tokens": [
+      74574,
+      8520
+     ],
+     "model": "kimi-k3.1-pro",
+     "errors": [
+      "test",
+      "test"
+     ],
+     "own_tests": [
+      {
+       "count": 6,
+       "failed": [
+        "删除立即生效且刷新后保留剩余记录和汇总：应当看到“-7.70”，但没有看到"
+       ]
+      },
+      {
+       "count": 6,
+       "failed": [
+        "删除立即生效且刷新后保留剩余记录和汇总：点击“工资”旁的“删除这笔收入记录”，找不到这个元素"
+       ]
+      },
+      {
+       "count": 6,
+       "failed": [
+        "删除立即生效且刷新后保留剩余记录和汇总：应当看到“-7.70”，但没有看到"
+       ]
+      }
+     ],
+     "checks": [
+      {
+       "name": "收支和结余正确",
+       "ok": true
+      },
+      {
+       "name": "小数相加没有误差",
+       "ok": true
+      },
+      {
+       "name": "删除后重新统计",
+       "ok": true
+      },
+      {
+       "name": "刷新后还在",
+       "ok": true
+      }
+     ]
+    }
+   },
+   "project_id": "86947338cd28476fb9a2b50bd0bf9c65"
+  },
+  {
+   "key": "quiz",
+   "attempt": 1,
+   "stages": {
+    "generate": {
+     "status": "succeeded",
+     "reason": null,
+     "seconds": 80,
+     "seconds_until_usable": 54,
+     "cost_cny": 0.53,
+     "tokens": [
+      20055,
+      3903
+     ],
+     "model": "kimi-k3.1-pro",
+     "errors": [],
+     "own_tests": [
+      {
+       "count": 6,
+       "failed": []
+      }
+     ],
+     "checks": [
+      {
+       "name": "全对得 3 分",
+       "ok": true
+      },
+      {
+       "name": "答错一题得 2 分",
+       "ok": true
+      },
+      {
+       "name": "再来一次会清空上次的答案",
+       "ok": true
+      }
+     ]
+    }
+   },
+   "project_id": "3fd292deac3c4b76b934d3e5c5cfc6ed"
+  },
+  {
+   "key": "tictactoe",
+   "attempt": 1,
+   "stages": {
+    "generate": {
+     "status": "succeeded",
+     "reason": null,
+     "seconds": 121,
+     "seconds_until_usable": 94,
+     "cost_cny": 0.55,
+     "tokens": [
+      18659,
+      4515
+     ],
+     "model": "kimi-k3.1-pro",
+     "errors": [],
+     "own_tests": [
+      {
+       "count": 6,
+       "failed": []
+      }
+     ],
+     "checks": [
+      {
+       "name": "轮流落子",
+       "ok": true
+      },
+      {
+       "name": "X 横线获胜",
+       "ok": true
+      },
+      {
+       "name": "O 横线获胜",
+       "ok": true
+      },
+      {
+       "name": "下满是平局",
+       "ok": true
+      },
+      {
+       "name": "重新开始",
+       "ok": true
+      }
+     ]
+    }
+   },
+   "project_id": "3b4269c613ce49ef906da060532b0bac"
+  }
+ ]
+}

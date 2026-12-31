@@ -1,4 +1,4 @@
-"""Saves a generated project as an example: uv run python -m scripts.export_example PROJECT_ID KEY TITLE"""
+"""Saves the first run of a project as an example: uv run python -m scripts.export_example PROJECT_ID KEY TITLE"""
 
 import asyncio
 import json
@@ -13,12 +13,14 @@ from app.seed import EXAMPLES
 
 async def main(project_id: str, key: str, title: str) -> None:
     async with session_factory()() as db:
-        [version] = await db.scalars(select(Version).where(Version.project_id == project_id))  # Exactly one.
+        first = select(Run).where(Run.project_id == project_id).order_by(Run.created_at).limit(1)
+        run = await db.scalar(first)
+        [version] = await db.scalars(select(Version).where(Version.run_id == run.id))  # Exactly one.
         assert version.status == "ok", "The version has not been verified"
-        run = await db.get(Run, version.run_id)
         reply = await db.scalar(select(Message.content).where(Message.run_id == run.id, Message.role == "alex"))
         rows = await db.scalars(select(RunEvent).where(RunEvent.run_id == run.id).order_by(RunEvent.seq))
-        events = [{"type": e.type, "data": e.data | ({"id": ""} if e.type == "version" else {})} for e in rows]
+        blank = {"version": {"id": ""}, "tests": {"version_id": ""}}  # Filled in when it is added to a database.
+        events = [{"type": e.type, "data": e.data | blank.get(e.type, {})} for e in rows]
     example = {
         "key": key,
         "title": title,

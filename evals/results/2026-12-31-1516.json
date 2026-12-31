@@ -1,0 +1,539 @@
+{
+ "spent_cny": 8.37,
+ "results": [
+  {
+   "key": "todo",
+   "attempt": 1,
+   "stages": {
+    "generate": {
+     "status": "unverified",
+     "reason": null,
+     "seconds": 130,
+     "seconds_until_usable": null,
+     "cost_cny": 0.56,
+     "tokens": [
+      22476,
+      3919
+     ],
+     "model": "kimi-k3.1-pro",
+     "errors": [],
+     "own_tests": [],
+     "checks": [
+      {
+       "name": "添加后显示并计数",
+       "ok": false,
+       "detail": "没有可用的版本"
+      },
+      {
+       "name": "勾选后按未完成筛选",
+       "ok": false,
+       "detail": "没有可用的版本"
+      },
+      {
+       "name": "只删除选中的一条",
+       "ok": false,
+       "detail": "没有可用的版本"
+      },
+      {
+       "name": "刷新后内容和状态都在",
+       "ok": false,
+       "detail": "没有可用的版本"
+      }
+     ]
+    }
+   },
+   "project_id": "5121f1d498694ef8b49370fa1bf8f89e"
+  },
+  {
+   "key": "snake",
+   "attempt": 1,
+   "stages": {
+    "generate": {
+     "status": "succeeded",
+     "reason": null,
+     "seconds": 112,
+     "seconds_until_usable": 81,
+     "cost_cny": 0.79,
+     "tokens": [
+      26096,
+      6686
+     ],
+     "model": "kimi-k3.1-pro",
+     "errors": [],
+     "own_tests": [],
+     "checks": [
+      {
+       "name": "不点开始就不动，开始后会撞墙结束",
+       "ok": true
+      },
+      {
+       "name": "暂停后停住",
+       "ok": true
+      },
+      {
+       "name": "结束后可以重新开始",
+       "ok": true
+      },
+      {
+       "name": "转向后不再撞原来的墙",
+       "ok": true
+      }
+     ]
+    },
+    "edit": {
+     "status": "succeeded",
+     "reason": null,
+     "seconds": 116,
+     "seconds_until_usable": 83,
+     "cost_cny": 1.15,
+     "tokens": [
+      55910,
+      6212
+     ],
+     "model": "kimi-k3.1-pro",
+     "errors": [],
+     "own_tests": [
+      {
+       "count": 3,
+       "failed": []
+      }
+     ],
+     "checks": [
+      {
+       "name": "不点开始就不动，开始后会撞墙结束",
+       "ok": true
+      },
+      {
+       "name": "暂停后停住",
+       "ok": true
+      },
+      {
+       "name": "结束后可以重新开始",
+       "ok": true
+      },
+      {
+       "name": "转向后不再撞原来的墙",
+       "ok": true
+      },
+      {
+       "name": "选快速后能正常玩到结束",
+       "ok": true
+      }
+     ]
+    },
+    "break": {
+     "status": "succeeded",
+     "reason": null,
+     "seconds": 28,
+     "seconds_until_usable": 24,
+     "cost_cny": 0.36,
+     "tokens": [
+      25301,
+      451
+     ],
+     "model": "kimi-k3.1-pro",
+     "errors": [
+      "runtime"
+     ],
+     "own_tests": [
+      {
+       "count": 3,
+       "failed": []
+      }
+     ],
+     "checks": [
+      {
+       "name": "不点开始就不动，开始后会撞墙结束",
+       "ok": true
+      },
+      {
+       "name": "暂停后停住",
+       "ok": true
+      },
+      {
+       "name": "结束后可以重新开始",
+       "ok": true
+      },
+      {
+       "name": "转向后不再撞原来的墙",
+       "ok": true
+      },
+      {
+       "name": "选快速后能正常玩到结束",
+       "ok": true
+      }
+     ]
+    }
+   },
+   "project_id": "e3b99800449c4297ae7ec48e741f604b"
+  },
+  {
+   "key": "mortgage",
+   "attempt": 1,
+   "stages": {
+    "generate": {
+     "status": "succeeded",
+     "reason": null,
+     "seconds": 135,
+     "seconds_until_usable": 111,
+     "cost_cny": 0.88,
+     "tokens": [
+      27478,
+      7695
+     ],
+     "model": "kimi-k3.1-pro",
+     "errors": [],
+     "own_tests": [
+      {
+       "count": 6,
+       "failed": []
+      }
+     ],
+     "checks": [
+      {
+       "name": "100 万 3.6% 30 年",
+       "ok": true
+      },
+      {
+       "name": "50 万 4.2% 20 年",
+       "ok": true
+      },
+      {
+       "name": "利率为 0 也能算",
+       "ok": true
+      }
+     ]
+    },
+    "edit": {
+     "status": "succeeded",
+     "reason": null,
+     "seconds": 75,
+     "seconds_until_usable": 58,
+     "cost_cny": 0.81,
+     "tokens": [
+      46054,
+      3065
+     ],
+     "model": "kimi-k3.1-pro",
+     "errors": [],
+     "own_tests": [
+      {
+       "count": 6,
+       "failed": []
+      }
+     ],
+     "checks": [
+      {
+       "name": "100 万 3.6% 30 年",
+       "ok": true
+      },
+      {
+       "name": "50 万 4.2% 20 年",
+       "ok": true
+      },
+      {
+       "name": "利率为 0 也能算",
+       "ok": true
+      },
+      {
+       "name": "还款总额正确",
+       "ok": true
+      }
+     ]
+    },
+    "break": {
+     "status": "succeeded",
+     "reason": null,
+     "seconds": 24,
+     "seconds_until_usable": 18,
+     "cost_cny": 0.25,
+     "tokens": [
+      17782,
+      349
+     ],
+     "model": "kimi-k3.1-pro",
+     "errors": [
+      "runtime"
+     ],
+     "own_tests": [
+      {
+       "count": 6,
+       "failed": []
+      }
+     ],
+     "checks": [
+      {
+       "name": "100 万 3.6% 30 年",
+       "ok": true
+      },
+      {
+       "name": "50 万 4.2% 20 年",
+       "ok": true
+      },
+      {
+       "name": "利率为 0 也能算",
+       "ok": true
+      },
+      {
+       "name": "还款总额正确",
+       "ok": true
+      }
+     ]
+    }
+   },
+   "project_id": "a8a267005c18458fac66db3c4fc4075c"
+  },
+  {
+   "key": "ledger",
+   "attempt": 1,
+   "stages": {
+    "generate": {
+     "status": "failed",
+     "reason": "开发超时",
+     "seconds": 180,
+     "seconds_until_usable": null,
+     "cost_cny": 0.1,
+     "tokens": [
+      3365,
+      824
+     ],
+     "model": "kimi-k3.1-pro",
+     "errors": [],
+     "own_tests": [],
+     "checks": [
+      {
+       "name": "收支和结余正确",
+       "ok": false,
+       "detail": "没有可用的版本"
+      },
+      {
+       "name": "小数相加没有误差",
+       "ok": false,
+       "detail": "没有可用的版本"
+      },
+      {
+       "name": "删除后重新统计",
+       "ok": false,
+       "detail": "没有可用的版本"
+      },
+      {
+       "name": "刷新后还在",
+       "ok": false,
+       "detail": "没有可用的版本"
+      }
+     ]
+    }
+   },
+   "project_id": "f57aca79279a468ea532ac63223dedc4"
+  },
+  {
+   "key": "quiz",
+   "attempt": 1,
+   "stages": {
+    "generate": {
+     "status": "succeeded",
+     "reason": null,
+     "seconds": 87,
+     "seconds_until_usable": 46,
+     "cost_cny": 0.64,
+     "tokens": [
+      27088,
+      4284
+     ],
+     "model": "kimi-k3.1-pro",
+     "errors": [
+      "test"
+     ],
+     "own_tests": [
+      {
+       "count": 6,
+       "failed": [
+        "首次打开仅显示第一题且未选答案时不能进入下一题：点击“下一题”，按钮或输入框是禁用状态",
+        "再来一次回到第一题并清空全部答案：点击“下一题”，按钮或输入框是禁用状态"
+       ]
+      }
+     ],
+     "checks": [
+      {
+       "name": "全对得 3 分",
+       "ok": true
+      },
+      {
+       "name": "答错一题得 2 分",
+       "ok": true
+      },
+      {
+       "name": "再来一次会清空上次的答案",
+       "ok": true
+      }
+     ]
+    },
+    "edit": {
+     "status": "succeeded",
+     "reason": null,
+     "seconds": 80,
+     "seconds_until_usable": 47,
+     "cost_cny": 0.84,
+     "tokens": [
+      45584,
+      3674
+     ],
+     "model": "kimi-k3.1-pro",
+     "errors": [
+      "test"
+     ],
+     "own_tests": [
+      {
+       "count": 6,
+       "failed": [
+        "首次打开仅显示第一题且未选答案时不能进入下一题：点击“下一题”，按钮或输入框是禁用状态",
+        "再来一次回到第一题并清空全部答案：点击“下一题”，按钮或输入框是禁用状态"
+       ]
+      }
+     ],
+     "checks": [
+      {
+       "name": "全对得 3 分",
+       "ok": true
+      },
+      {
+       "name": "答错一题得 2 分",
+       "ok": true
+      },
+      {
+       "name": "再来一次会清空上次的答案",
+       "ok": true
+      },
+      {
+       "name": "回去改答案后按新答案计分",
+       "ok": true
+      }
+     ]
+    }
+   },
+   "project_id": "e1d9704a52144c55a79845d6da866eea"
+  },
+  {
+   "key": "tictactoe",
+   "attempt": 1,
+   "stages": {
+    "generate": {
+     "status": "succeeded",
+     "reason": null,
+     "seconds": 206,
+     "seconds_until_usable": 61,
+     "cost_cny": 1.06,
+     "tokens": [
+      51686,
+      5732
+     ],
+     "model": "kimi-k3.1-pro",
+     "errors": [
+      "test",
+      "test"
+     ],
+     "own_tests": [
+      {
+       "count": 6,
+       "failed": [
+        "首次打开时九格为空且标签顺序正确：应当看到“第1格，空”，但没有看到",
+        "双方轮流落子且已占格不可修改：应当看到“第1格，X 棋子”，但没有看到",
+        "X 横向三连立即获胜并锁定棋盘：点击“第6格，空”，按钮或输入框是禁用状态",
+        "O 竖向三连立即获胜并锁定棋盘：点击“第4格，空”，按钮或输入框是禁用状态",
+        "九格下满且无三连时显示平局：点击“第9格，X 棋子”，按钮或输入框是禁用状态",
+        "对局中及结束后均可重新开始：应当看到“第1格，X 棋子”，但没有看到"
+       ]
+      },
+      {
+       "count": 6,
+       "failed": [
+        "首次打开时九格为空且标签顺序正确：应当看到“第1格，空”，但没有看到",
+        "双方轮流落子且已占格不可修改：应当看到“第1格，X 棋子”，但没有看到",
+        "X 横向三连立即获胜并锁定棋盘：应当看到“第6格，空”，但没有看到",
+        "O 竖向三连立即获胜并锁定棋盘：应当看到“第4格，空”，但没有看到",
+        "九格下满且无三连时显示平局：应当看到“第9格，X 棋子”，但没有看到",
+        "对局中及结束后均可重新开始：应当看到“第1格，X 棋子”，但没有看到"
+       ]
+      }
+     ],
+     "checks": [
+      {
+       "name": "轮流落子",
+       "ok": true
+      },
+      {
+       "name": "X 横线获胜",
+       "ok": true
+      },
+      {
+       "name": "O 横线获胜",
+       "ok": true
+      },
+      {
+       "name": "下满是平局",
+       "ok": true
+      },
+      {
+       "name": "重新开始",
+       "ok": true
+      }
+     ]
+    },
+    "edit": {
+     "status": "succeeded",
+     "reason": null,
+     "seconds": 131,
+     "seconds_until_usable": 72,
+     "cost_cny": 0.92,
+     "tokens": [
+      44833,
+      4917
+     ],
+     "model": "kimi-k3.1-pro",
+     "errors": [
+      "test"
+     ],
+     "own_tests": [
+      {
+       "count": 5,
+       "failed": [
+        "首次打开时九格为空、标签顺序正确且比分为零：应当看到“第1格，空”，但没有看到",
+        "双方轮流落子且已占格不可修改：应当看到“第1格，X 棋子”，但没有看到",
+        "X 横向三连立即获胜、锁定棋盘且只计一次分：应当看到“第6格，空”，但没有看到",
+        "O 竖向三连立即获胜、锁定棋盘且只计一次分：应当看到“第4格，空”，但没有看到",
+        "九格下满且无三连时显示平局且只计一次分：应当看到“第9格，X 棋子”，但没有看到"
+       ]
+      }
+     ],
+     "checks": [
+      {
+       "name": "轮流落子",
+       "ok": true
+      },
+      {
+       "name": "X 横线获胜",
+       "ok": true
+      },
+      {
+       "name": "O 横线获胜",
+       "ok": true
+      },
+      {
+       "name": "下满是平局",
+       "ok": true
+      },
+      {
+       "name": "重新开始",
+       "ok": true
+      },
+      {
+       "name": "比分累计并保留",
+       "ok": true
+      }
+     ]
+    }
+   },
+   "project_id": "33276466f0c6425aab4925541adc1c62"
+  }
+ ]
+}

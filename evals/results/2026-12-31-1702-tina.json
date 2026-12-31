@@ -1,0 +1,2680 @@
+{
+ "commit": "f25dcfd 加未提交的修改",
+ "code_hash": "31872ab4a302",
+ "prompts": {
+  "tina": [
+   "37a1fb33c3db"
+  ]
+ },
+ "models": [
+  "kimi-k3.1-pro"
+ ],
+ "spent_cny": 1.94,
+ "summary": {
+  "bugs": 6,
+  "found": 4,
+  "tests": 65,
+  "false_alarms": 1,
+  "unusable": 0
+ },
+ "results": [
+  {
+   "key": "todo",
+   "bug": {
+    "kind": "持久化",
+    "name": "刷新后，已完成的待办变回未完成"
+   },
+   "correct": {
+    "count": 6,
+    "false_alarms": [],
+    "tests": [
+     {
+      "name": "添加事项时去除首尾空白并清空输入框",
+      "steps": [
+       {
+        "action": "fill",
+        "target": "要做什么？",
+        "value": "  买牛奶  "
+       },
+       {
+        "action": "click",
+        "target": "添加"
+       },
+       {
+        "action": "see",
+        "target": "买牛奶"
+       },
+       {
+        "action": "see",
+        "target": "要做什么？"
+       },
+       {
+        "action": "see",
+        "target": "还剩 1 项未完成"
+       }
+      ]
+     },
+     {
+      "name": "空列表切换筛选以及添加纯空格都不会产生待办",
+      "steps": [
+       {
+        "action": "see",
+        "target": "还剩 0 项未完成"
+       },
+       {
+        "action": "see",
+        "target": "暂无待办"
+       },
+       {
+        "action": "click",
+        "target": "未完成"
+       },
+       {
+        "action": "see",
+        "target": "暂无待办"
+       },
+       {
+        "action": "click",
+        "target": "已完成"
+       },
+       {
+        "action": "see",
+        "target": "暂无待办"
+       },
+       {
+        "action": "click",
+        "target": "全部"
+       },
+       {
+        "action": "fill",
+        "target": "要做什么？",
+        "value": "   "
+       },
+       {
+        "action": "click",
+        "target": "添加"
+       },
+       {
+        "action": "see",
+        "target": "暂无待办"
+       },
+       {
+        "action": "see",
+        "target": "还剩 0 项未完成"
+       }
+      ]
+     },
+     {
+      "name": "完成事项后按未完成和已完成筛选显示正确",
+      "steps": [
+       {
+        "action": "fill",
+        "target": "要做什么？",
+        "value": "买牛奶"
+       },
+       {
+        "action": "click",
+        "target": "添加"
+       },
+       {
+        "action": "click",
+        "target": "将“买牛奶”标为已完成"
+       },
+       {
+        "action": "click",
+        "target": "未完成"
+       },
+       {
+        "action": "not_see",
+        "target": "买牛奶"
+       },
+       {
+        "action": "see",
+        "target": "暂无待办"
+       },
+       {
+        "action": "click",
+        "target": "已完成"
+       },
+       {
+        "action": "see",
+        "target": "买牛奶"
+       }
+      ]
+     },
+     {
+      "name": "完成两项中的一项后数量准确且不受筛选影响",
+      "steps": [
+       {
+        "action": "fill",
+        "target": "要做什么？",
+        "value": "买牛奶"
+       },
+       {
+        "action": "click",
+        "target": "添加"
+       },
+       {
+        "action": "fill",
+        "target": "要做什么？",
+        "value": "写作业"
+       },
+       {
+        "action": "click",
+        "target": "添加"
+       },
+       {
+        "action": "click",
+        "target": "将“买牛奶”标为已完成"
+       },
+       {
+        "action": "see",
+        "target": "还剩 1 项未完成"
+       },
+       {
+        "action": "click",
+        "target": "已完成"
+       },
+       {
+        "action": "see",
+        "target": "还剩 1 项未完成"
+       },
+       {
+        "action": "click",
+        "target": "未完成"
+       },
+       {
+        "action": "see",
+        "target": "还剩 1 项未完成"
+       }
+      ]
+     },
+     {
+      "name": "删除事项后立即消失且数量同步更新",
+      "steps": [
+       {
+        "action": "fill",
+        "target": "要做什么？",
+        "value": "买牛奶"
+       },
+       {
+        "action": "click",
+        "target": "添加"
+       },
+       {
+        "action": "click",
+        "target": "删除",
+        "near": "买牛奶"
+       },
+       {
+        "action": "not_see",
+        "target": "买牛奶"
+       },
+       {
+        "action": "see",
+        "target": "暂无待办"
+       },
+       {
+        "action": "see",
+        "target": "还剩 0 项未完成"
+       }
+      ]
+     },
+     {
+      "name": "刷新后保留未删除事项及完成状态",
+      "steps": [
+       {
+        "action": "fill",
+        "target": "要做什么？",
+        "value": "买牛奶"
+       },
+       {
+        "action": "click",
+        "target": "添加"
+       },
+       {
+        "action": "fill",
+        "target": "要做什么？",
+        "value": "写作业"
+       },
+       {
+        "action": "click",
+        "target": "添加"
+       },
+       {
+        "action": "click",
+        "target": "将“买牛奶”标为已完成"
+       },
+       {
+        "action": "reload"
+       },
+       {
+        "action": "see",
+        "target": "买牛奶"
+       },
+       {
+        "action": "see",
+        "target": "写作业"
+       },
+       {
+        "action": "see",
+        "target": "将“买牛奶”标为未完成"
+       },
+       {
+        "action": "see",
+        "target": "将“写作业”标为已完成"
+       },
+       {
+        "action": "see",
+        "target": "还剩 1 项未完成"
+       }
+      ]
+     }
+    ],
+    "manual": [
+     "已完成事项显示删除线",
+     "添加后输入框自动聚焦",
+     "刷新后事项顺序保持不变"
+    ]
+   },
+   "broken": {
+    "count": 6,
+    "false_alarms": [],
+    "found_by": [
+     "刷新后保留未删除事项及其完成状态：应当看到“还剩 1 项未完成”，但没有看到"
+    ],
+    "tests": [
+     {
+      "name": "添加事项时去除首尾空白并更新未完成数量",
+      "steps": [
+       {
+        "action": "fill",
+        "target": "待办内容",
+        "value": "  买牛奶  "
+       },
+       {
+        "action": "click",
+        "target": "添加"
+       },
+       {
+        "action": "see",
+        "target": "买牛奶"
+       },
+       {
+        "action": "see",
+        "target": "还剩 1 项未完成"
+       }
+      ]
+     },
+     {
+      "name": "空内容不能添加且空列表各筛选均显示暂无待办",
+      "steps": [
+       {
+        "action": "see",
+        "target": "还剩 0 项未完成"
+       },
+       {
+        "action": "see",
+        "target": "暂无待办"
+       },
+       {
+        "action": "fill",
+        "target": "待办内容",
+        "value": "   "
+       },
+       {
+        "action": "click",
+        "target": "添加"
+       },
+       {
+        "action": "see",
+        "target": "暂无待办"
+       },
+       {
+        "action": "click",
+        "target": "未完成"
+       },
+       {
+        "action": "see",
+        "target": "暂无待办"
+       },
+       {
+        "action": "click",
+        "target": "已完成"
+       },
+       {
+        "action": "see",
+        "target": "暂无待办"
+       }
+      ]
+     },
+     {
+      "name": "完成事项后按未完成和已完成筛选显示",
+      "steps": [
+       {
+        "action": "fill",
+        "target": "待办内容",
+        "value": "买牛奶"
+       },
+       {
+        "action": "click",
+        "target": "添加"
+       },
+       {
+        "action": "click",
+        "target": "将“买牛奶”标为已完成"
+       },
+       {
+        "action": "click",
+        "target": "未完成"
+       },
+       {
+        "action": "not_see",
+        "target": "买牛奶"
+       },
+       {
+        "action": "see",
+        "target": "暂无待办"
+       },
+       {
+        "action": "click",
+        "target": "已完成"
+       },
+       {
+        "action": "see",
+        "target": "买牛奶"
+       }
+      ]
+     },
+     {
+      "name": "两项中完成一项后数量准确且不受筛选影响",
+      "steps": [
+       {
+        "action": "fill",
+        "target": "待办内容",
+        "value": "买牛奶"
+       },
+       {
+        "action": "click",
+        "target": "添加"
+       },
+       {
+        "action": "fill",
+        "target": "待办内容",
+        "value": "写周报"
+       },
+       {
+        "action": "press",
+        "value": "Enter"
+       },
+       {
+        "action": "click",
+        "target": "将“买牛奶”标为已完成"
+       },
+       {
+        "action": "see",
+        "target": "还剩 1 项未完成"
+       },
+       {
+        "action": "click",
+        "target": "已完成"
+       },
+       {
+        "action": "see",
+        "target": "还剩 1 项未完成"
+       },
+       {
+        "action": "click",
+        "target": "未完成"
+       },
+       {
+        "action": "see",
+        "target": "还剩 1 项未完成"
+       },
+       {
+        "action": "see",
+        "target": "写周报"
+       }
+      ]
+     },
+     {
+      "name": "删除事项后立即消失且无需确认",
+      "steps": [
+       {
+        "action": "fill",
+        "target": "待办内容",
+        "value": "买牛奶"
+       },
+       {
+        "action": "click",
+        "target": "添加"
+       },
+       {
+        "action": "click",
+        "target": "删除",
+        "near": "买牛奶"
+       },
+       {
+        "action": "not_see",
+        "target": "买牛奶"
+       },
+       {
+        "action": "see",
+        "target": "暂无待办"
+       },
+       {
+        "action": "see",
+        "target": "还剩 0 项未完成"
+       }
+      ]
+     },
+     {
+      "name": "刷新后保留未删除事项及其完成状态",
+      "steps": [
+       {
+        "action": "fill",
+        "target": "待办内容",
+        "value": "买牛奶"
+       },
+       {
+        "action": "click",
+        "target": "添加"
+       },
+       {
+        "action": "fill",
+        "target": "待办内容",
+        "value": "写周报"
+       },
+       {
+        "action": "click",
+        "target": "添加"
+       },
+       {
+        "action": "click",
+        "target": "将“写周报”标为已完成"
+       },
+       {
+        "action": "reload"
+       },
+       {
+        "action": "see",
+        "target": "买牛奶"
+       },
+       {
+        "action": "see",
+        "target": "写周报"
+       },
+       {
+        "action": "see",
+        "target": "还剩 1 项未完成"
+       },
+       {
+        "action": "click",
+        "target": "已完成"
+       },
+       {
+        "action": "see",
+        "target": "写周报"
+       },
+       {
+        "action": "not_see",
+        "target": "买牛奶"
+       }
+      ]
+     }
+    ],
+    "manual": [
+     "已完成事项显示删除线",
+     "当前筛选项有明确选中状态",
+     "新事项置顶且添加后输入框聚焦"
+    ]
+   }
+  },
+  {
+   "key": "snake",
+   "bug": {
+    "kind": "核心功能",
+    "name": "点“暂停”没有反应，蛇继续移动"
+   },
+   "correct": {
+    "count": 5,
+    "false_alarms": [
+     "重新开始后清空得分并等待再次开始：应当看到“本局得分 0，点击重新开始”，但没有看到"
+    ],
+    "tests": [
+     {
+      "name": "打开页面后不会自动移动且必须点击开始",
+      "steps": [
+       {
+        "action": "see",
+        "target": "准备就绪"
+       },
+       {
+        "action": "wait",
+        "value": "2000"
+       },
+       {
+        "action": "see",
+        "target": "准备就绪"
+       },
+       {
+        "action": "press",
+        "value": "ArrowUp"
+       },
+       {
+        "action": "see",
+        "target": "准备就绪"
+       },
+       {
+        "action": "click",
+        "target": "开始"
+       },
+       {
+        "action": "not_see",
+        "target": "准备就绪"
+       }
+      ]
+     },
+     {
+      "name": "吃到第一个食物后得分增加一分",
+      "steps": [
+       {
+        "action": "click",
+        "target": "开始"
+       },
+       {
+        "action": "wait",
+        "value": "2500"
+       },
+       {
+        "action": "see",
+        "target": "本局得分 1，点击重新开始"
+       }
+      ]
+     },
+     {
+      "name": "暂停后保持暂停并能继续游戏",
+      "steps": [
+       {
+        "action": "click",
+        "target": "开始"
+       },
+       {
+        "action": "click",
+        "target": "暂停"
+       },
+       {
+        "action": "see",
+        "target": "已暂停"
+       },
+       {
+        "action": "wait",
+        "value": "2000"
+       },
+       {
+        "action": "see",
+        "target": "已暂停"
+       },
+       {
+        "action": "click",
+        "target": "继续"
+       },
+       {
+        "action": "not_see",
+        "target": "已暂停"
+       }
+      ]
+     },
+     {
+      "name": "重新开始后清空得分并等待再次开始",
+      "steps": [
+       {
+        "action": "click",
+        "target": "开始"
+       },
+       {
+        "action": "wait",
+        "value": "1200"
+       },
+       {
+        "action": "click",
+        "target": "重新开始"
+       },
+       {
+        "action": "see",
+        "target": "准备就绪"
+       },
+       {
+        "action": "wait",
+        "value": "2000"
+       },
+       {
+        "action": "see",
+        "target": "准备就绪"
+       },
+       {
+        "action": "click",
+        "target": "开始"
+       },
+       {
+        "action": "wait",
+        "value": "2500"
+       },
+       {
+        "action": "see",
+        "target": "本局得分 0，点击重新开始"
+       }
+      ]
+     },
+     {
+      "name": "撞墙后结束且不能通过方向键或开始按钮恢复",
+      "steps": [
+       {
+        "action": "click",
+        "target": "开始"
+       },
+       {
+        "action": "wait",
+        "value": "2500"
+       },
+       {
+        "action": "see",
+        "target": "游戏结束"
+       },
+       {
+        "action": "press",
+        "value": "ArrowUp"
+       },
+       {
+        "action": "click",
+        "target": "游戏结束"
+       },
+       {
+        "action": "see",
+        "target": "游戏结束"
+       }
+      ]
+     }
+    ],
+    "manual": [
+     "吃到食物后蛇变长且食物不重叠",
+     "撞自身后结束且方向键失效",
+     "创造最高分后刷新仍保留"
+    ]
+   },
+   "broken": {
+    "count": 0,
+    "false_alarms": [],
+    "found_by": [],
+    "tests": [],
+    "manual": [
+     "吃到食物后蛇变长且食物不重叠",
+     "撞到自己后立即结束",
+     "刷新页面后最高分保留"
+    ]
+   }
+  },
+  {
+   "key": "mortgage",
+   "bug": {
+    "kind": "计算",
+    "name": "等额本金的总利息少算半期"
+   },
+   "correct": {
+    "count": 6,
+    "false_alarms": [],
+    "tests": [
+     {
+      "name": "验证固定利率下两种还款方式的月供和总利息",
+      "steps": [
+       {
+        "action": "fill",
+        "target": "贷款金额",
+        "value": "100"
+       },
+       {
+        "action": "fill",
+        "target": "年利率",
+        "value": "4.2"
+       },
+       {
+        "action": "fill",
+        "target": "贷款年限",
+        "value": "30"
+       },
+       {
+        "action": "click",
+        "target": "计算还款成本"
+       },
+       {
+        "action": "see",
+        "target": "4,890.17"
+       },
+       {
+        "action": "see",
+        "target": "760,461.83"
+       },
+       {
+        "action": "see",
+        "target": "6,277.78"
+       },
+       {
+        "action": "see",
+        "target": "631,750.00"
+       }
+      ]
+     },
+     {
+      "name": "验证零利率时两种方式的月供相同且总利息为零",
+      "steps": [
+       {
+        "action": "fill",
+        "target": "贷款金额",
+        "value": "100"
+       },
+       {
+        "action": "fill",
+        "target": "年利率",
+        "value": "0"
+       },
+       {
+        "action": "fill",
+        "target": "贷款年限",
+        "value": "30"
+       },
+       {
+        "action": "click",
+        "target": "计算还款成本"
+       },
+       {
+        "action": "see",
+        "target": "2,777.78"
+       },
+       {
+        "action": "see",
+        "target": "0.00"
+       }
+      ]
+     },
+     {
+      "name": "验证三项均为空时提示且不生成结果",
+      "steps": [
+       {
+        "action": "click",
+        "target": "计算还款成本"
+       },
+       {
+        "action": "see",
+        "target": "请输入贷款金额"
+       },
+       {
+        "action": "see",
+        "target": "请输入年利率"
+       },
+       {
+        "action": "see",
+        "target": "请输入贷款年限"
+       },
+       {
+        "action": "not_see",
+        "target": "计算结果"
+       }
+      ]
+     },
+     {
+      "name": "验证负利率时提示且不生成结果",
+      "steps": [
+       {
+        "action": "fill",
+        "target": "贷款金额",
+        "value": "100"
+       },
+       {
+        "action": "fill",
+        "target": "年利率",
+        "value": "-1"
+       },
+       {
+        "action": "fill",
+        "target": "贷款年限",
+        "value": "30"
+       },
+       {
+        "action": "click",
+        "target": "计算还款成本"
+       },
+       {
+        "action": "see",
+        "target": "年利率须大于或等于 0"
+       },
+       {
+        "action": "not_see",
+        "target": "计算结果"
+       }
+      ]
+     },
+     {
+      "name": "验证贷款金额不为正数时提示且不生成结果",
+      "steps": [
+       {
+        "action": "fill",
+        "target": "贷款金额",
+        "value": "0"
+       },
+       {
+        "action": "fill",
+        "target": "年利率",
+        "value": "4.2"
+       },
+       {
+        "action": "fill",
+        "target": "贷款年限",
+        "value": "30"
+       },
+       {
+        "action": "click",
+        "target": "计算还款成本"
+       },
+       {
+        "action": "see",
+        "target": "贷款金额须大于 0"
+       },
+       {
+        "action": "not_see",
+        "target": "计算结果"
+       }
+      ]
+     },
+     {
+      "name": "验证贷款年限不是正整数时提示且不生成结果",
+      "steps": [
+       {
+        "action": "fill",
+        "target": "贷款金额",
+        "value": "100"
+       },
+       {
+        "action": "fill",
+        "target": "年利率",
+        "value": "4.2"
+       },
+       {
+        "action": "fill",
+        "target": "贷款年限",
+        "value": "12.5"
+       },
+       {
+        "action": "click",
+        "target": "计算还款成本"
+       },
+       {
+        "action": "see",
+        "target": "贷款年限须为正整数"
+       },
+       {
+        "action": "not_see",
+        "target": "计算结果"
+       }
+      ]
+     }
+    ],
+    "manual": []
+   },
+   "broken": {
+    "count": 6,
+    "false_alarms": [],
+    "found_by": [
+     "验证固定利率下两种还款方式的月供和总利息：应当看到“631,750.00”，但没有看到"
+    ],
+    "tests": [
+     {
+      "name": "验证固定利率下两种还款方式的月供和总利息",
+      "steps": [
+       {
+        "action": "fill",
+        "target": "贷款金额",
+        "value": "100"
+       },
+       {
+        "action": "fill",
+        "target": "年利率",
+        "value": "4.2"
+       },
+       {
+        "action": "fill",
+        "target": "贷款年限",
+        "value": "30"
+       },
+       {
+        "action": "click",
+        "target": "计算还款成本"
+       },
+       {
+        "action": "see",
+        "target": "4,890.17"
+       },
+       {
+        "action": "see",
+        "target": "760,461.83"
+       },
+       {
+        "action": "see",
+        "target": "6,277.78"
+       },
+       {
+        "action": "see",
+        "target": "631,750.00"
+       }
+      ]
+     },
+     {
+      "name": "验证零利率时两种方式的月供相同且总利息为零",
+      "steps": [
+       {
+        "action": "fill",
+        "target": "贷款金额",
+        "value": "100"
+       },
+       {
+        "action": "fill",
+        "target": "年利率",
+        "value": "0"
+       },
+       {
+        "action": "fill",
+        "target": "贷款年限",
+        "value": "30"
+       },
+       {
+        "action": "click",
+        "target": "计算还款成本"
+       },
+       {
+        "action": "see",
+        "target": "2,777.78"
+       },
+       {
+        "action": "see",
+        "target": "0.00"
+       }
+      ]
+     },
+     {
+      "name": "验证三项均为空时显示提示且不生成结果",
+      "steps": [
+       {
+        "action": "click",
+        "target": "计算还款成本"
+       },
+       {
+        "action": "see",
+        "target": "请输入贷款金额"
+       },
+       {
+        "action": "see",
+        "target": "请输入年利率"
+       },
+       {
+        "action": "see",
+        "target": "请输入贷款年限"
+       },
+       {
+        "action": "not_see",
+        "target": "计算结果"
+       }
+      ]
+     },
+     {
+      "name": "验证非法输入分别提示且不生成结果",
+      "steps": [
+       {
+        "action": "fill",
+        "target": "贷款金额",
+        "value": "0"
+       },
+       {
+        "action": "fill",
+        "target": "年利率",
+        "value": "-1"
+       },
+       {
+        "action": "fill",
+        "target": "贷款年限",
+        "value": "2.5"
+       },
+       {
+        "action": "click",
+        "target": "计算还款成本"
+       },
+       {
+        "action": "see",
+        "target": "贷款金额须大于 0"
+       },
+       {
+        "action": "see",
+        "target": "年利率须大于或等于 0"
+       },
+       {
+        "action": "see",
+        "target": "贷款年限须为正整数"
+       },
+       {
+        "action": "not_see",
+        "target": "计算结果"
+       }
+      ]
+     },
+     {
+      "name": "验证修改输入后结果不会自动更新",
+      "steps": [
+       {
+        "action": "fill",
+        "target": "贷款金额",
+        "value": "100"
+       },
+       {
+        "action": "fill",
+        "target": "年利率",
+        "value": "4.2"
+       },
+       {
+        "action": "fill",
+        "target": "贷款年限",
+        "value": "30"
+       },
+       {
+        "action": "click",
+        "target": "计算还款成本"
+       },
+       {
+        "action": "see",
+        "target": "4,890.17"
+       },
+       {
+        "action": "fill",
+        "target": "贷款金额",
+        "value": "200"
+       },
+       {
+        "action": "see",
+        "target": "4,890.17"
+       }
+      ]
+     },
+     {
+      "name": "验证刷新页面后清空输入和计算结果",
+      "steps": [
+       {
+        "action": "fill",
+        "target": "贷款金额",
+        "value": "100"
+       },
+       {
+        "action": "fill",
+        "target": "年利率",
+        "value": "4.2"
+       },
+       {
+        "action": "fill",
+        "target": "贷款年限",
+        "value": "30"
+       },
+       {
+        "action": "click",
+        "target": "计算还款成本"
+       },
+       {
+        "action": "see",
+        "target": "计算结果"
+       },
+       {
+        "action": "reload"
+       },
+       {
+        "action": "see",
+        "target": "填写贷款信息，点击计算查看结果"
+       },
+       {
+        "action": "not_see",
+        "target": "计算结果"
+       }
+      ]
+     }
+    ],
+    "manual": []
+   }
+  },
+  {
+   "key": "ledger",
+   "bug": {
+    "kind": "输入校验",
+    "name": "金额为 0 也能记一笔"
+   },
+   "correct": {
+    "count": 6,
+    "false_alarms": [],
+    "tests": [
+     {
+      "name": "无记录时三项汇总均为零",
+      "steps": [
+       {
+        "action": "see",
+        "target": "共0笔"
+       },
+       {
+        "action": "see",
+        "target": "0.00"
+       }
+      ]
+     },
+     {
+      "name": "默认支出并将录入金额格式化为两位小数",
+      "steps": [
+       {
+        "action": "fill",
+        "target": "金额",
+        "value": "12.3"
+       },
+       {
+        "action": "fill",
+        "target": "备注",
+        "value": "午餐"
+       },
+       {
+        "action": "click",
+        "target": "记一笔"
+       },
+       {
+        "action": "see",
+        "target": "午餐"
+       },
+       {
+        "action": "see",
+        "target": "支出"
+       },
+       {
+        "action": "see",
+        "target": "−¥12.30"
+       },
+       {
+        "action": "see",
+        "target": "12.30"
+       }
+      ]
+     },
+     {
+      "name": "收入与支出同时记账后正确计算三项汇总",
+      "steps": [
+       {
+        "action": "fill",
+        "target": "金额",
+        "value": "12.3"
+       },
+       {
+        "action": "fill",
+        "target": "备注",
+        "value": "午餐"
+       },
+       {
+        "action": "click",
+        "target": "记一笔"
+       },
+       {
+        "action": "click",
+        "target": "收入"
+       },
+       {
+        "action": "fill",
+        "target": "金额",
+        "value": "20"
+       },
+       {
+        "action": "fill",
+        "target": "备注",
+        "value": "工资"
+       },
+       {
+        "action": "click",
+        "target": "记一笔"
+       },
+       {
+        "action": "see",
+        "target": "工资"
+       },
+       {
+        "action": "see",
+        "target": "20.00"
+       },
+       {
+        "action": "see",
+        "target": "12.30"
+       },
+       {
+        "action": "see",
+        "target": "7.70"
+       }
+      ]
+     },
+     {
+      "name": "空金额及不符合要求的金额均提示错误且不能提交",
+      "steps": [
+       {
+        "action": "click",
+        "target": "记一笔"
+       },
+       {
+        "action": "see",
+        "target": "请输入大于 0 的金额，最多保留两位小数"
+       },
+       {
+        "action": "fill",
+        "target": "金额",
+        "value": "0"
+       },
+       {
+        "action": "click",
+        "target": "记一笔"
+       },
+       {
+        "action": "see",
+        "target": "请输入大于 0 的金额，最多保留两位小数"
+       },
+       {
+        "action": "fill",
+        "target": "金额",
+        "value": "-1"
+       },
+       {
+        "action": "click",
+        "target": "记一笔"
+       },
+       {
+        "action": "see",
+        "target": "请输入大于 0 的金额，最多保留两位小数"
+       },
+       {
+        "action": "fill",
+        "target": "金额",
+        "value": "1.234"
+       },
+       {
+        "action": "click",
+        "target": "记一笔"
+       },
+       {
+        "action": "see",
+        "target": "请输入大于 0 的金额，最多保留两位小数"
+       },
+       {
+        "action": "see",
+        "target": "共0笔"
+       }
+      ]
+     },
+     {
+      "name": "删除记录无需确认并立即更新列表和汇总",
+      "steps": [
+       {
+        "action": "fill",
+        "target": "金额",
+        "value": "12.3"
+       },
+       {
+        "action": "fill",
+        "target": "备注",
+        "value": "午餐"
+       },
+       {
+        "action": "click",
+        "target": "记一笔"
+       },
+       {
+        "action": "click",
+        "target": "收入"
+       },
+       {
+        "action": "fill",
+        "target": "金额",
+        "value": "20"
+       },
+       {
+        "action": "fill",
+        "target": "备注",
+        "value": "工资"
+       },
+       {
+        "action": "click",
+        "target": "记一笔"
+       },
+       {
+        "action": "click",
+        "target": "删除这笔支出记录",
+        "near": "午餐"
+       },
+       {
+        "action": "not_see",
+        "target": "午餐"
+       },
+       {
+        "action": "see",
+        "target": "工资"
+       },
+       {
+        "action": "see",
+        "target": "共1笔"
+       },
+       {
+        "action": "see",
+        "target": "0.00"
+       },
+       {
+        "action": "see",
+        "target": "20.00"
+       }
+      ]
+     },
+     {
+      "name": "删除后刷新仍保留剩余记录及正确汇总",
+      "steps": [
+       {
+        "action": "fill",
+        "target": "金额",
+        "value": "12.3"
+       },
+       {
+        "action": "fill",
+        "target": "备注",
+        "value": "午餐"
+       },
+       {
+        "action": "click",
+        "target": "记一笔"
+       },
+       {
+        "action": "click",
+        "target": "收入"
+       },
+       {
+        "action": "fill",
+        "target": "金额",
+        "value": "20"
+       },
+       {
+        "action": "fill",
+        "target": "备注",
+        "value": "工资"
+       },
+       {
+        "action": "click",
+        "target": "记一笔"
+       },
+       {
+        "action": "click",
+        "target": "删除这笔支出记录",
+        "near": "午餐"
+       },
+       {
+        "action": "reload"
+       },
+       {
+        "action": "see",
+        "target": "工资"
+       },
+       {
+        "action": "not_see",
+        "target": "午餐"
+       },
+       {
+        "action": "see",
+        "target": "共1笔"
+       },
+       {
+        "action": "see",
+        "target": "20.00"
+       },
+       {
+        "action": "see",
+        "target": "0.00"
+       }
+      ]
+     }
+    ],
+    "manual": []
+   },
+   "broken": {
+    "count": 6,
+    "false_alarms": [],
+    "found_by": [
+     "空金额负数超两位小数和零均无法提交：应当看到“还没有收支记录”，但没有看到"
+    ],
+    "tests": [
+     {
+      "name": "无记录时三项汇总均为零",
+      "steps": [
+       {
+        "action": "see",
+        "target": "0.00"
+       },
+       {
+        "action": "see",
+        "target": "还没有收支记录"
+       }
+      ]
+     },
+     {
+      "name": "默认支出录入后格式化金额并更新总支出",
+      "steps": [
+       {
+        "action": "fill",
+        "target": "金额",
+        "value": "12.3"
+       },
+       {
+        "action": "fill",
+        "target": "这笔钱用在了哪里？",
+        "value": "午餐"
+       },
+       {
+        "action": "click",
+        "target": "记一笔"
+       },
+       {
+        "action": "see",
+        "target": "12.30"
+       },
+       {
+        "action": "see",
+        "target": "午餐"
+       },
+       {
+        "action": "see",
+        "target": "共 1 笔"
+       }
+      ]
+     },
+     {
+      "name": "记录收入后正确计算三项汇总",
+      "steps": [
+       {
+        "action": "fill",
+        "target": "金额",
+        "value": "12.3"
+       },
+       {
+        "action": "click",
+        "target": "记一笔"
+       },
+       {
+        "action": "fill",
+        "target": "金额",
+        "value": "20"
+       },
+       {
+        "action": "click",
+        "target": "收入"
+       },
+       {
+        "action": "click",
+        "target": "记一笔"
+       },
+       {
+        "action": "see",
+        "target": "20.00"
+       },
+       {
+        "action": "see",
+        "target": "12.30"
+       },
+       {
+        "action": "see",
+        "target": "7.70"
+       }
+      ]
+     },
+     {
+      "name": "空金额负数超两位小数和零均无法提交",
+      "steps": [
+       {
+        "action": "click",
+        "target": "记一笔"
+       },
+       {
+        "action": "see",
+        "target": "请输入大于 0 的金额，最多保留两位小数"
+       },
+       {
+        "action": "fill",
+        "target": "金额",
+        "value": "-5"
+       },
+       {
+        "action": "click",
+        "target": "记一笔"
+       },
+       {
+        "action": "see",
+        "target": "请输入大于 0 的金额，最多保留两位小数"
+       },
+       {
+        "action": "fill",
+        "target": "金额",
+        "value": "1.234"
+       },
+       {
+        "action": "click",
+        "target": "记一笔"
+       },
+       {
+        "action": "see",
+        "target": "请输入大于 0 的金额，最多保留两位小数"
+       },
+       {
+        "action": "fill",
+        "target": "金额",
+        "value": "0"
+       },
+       {
+        "action": "click",
+        "target": "记一笔"
+       },
+       {
+        "action": "see",
+        "target": "还没有收支记录"
+       }
+      ]
+     },
+     {
+      "name": "删除记录无需确认并立即更新列表和汇总",
+      "steps": [
+       {
+        "action": "fill",
+        "target": "金额",
+        "value": "8"
+       },
+       {
+        "action": "fill",
+        "target": "这笔钱用在了哪里？",
+        "value": "早餐"
+       },
+       {
+        "action": "click",
+        "target": "记一笔"
+       },
+       {
+        "action": "see",
+        "target": "8.00"
+       },
+       {
+        "action": "click",
+        "target": "删除这笔支出记录"
+       },
+       {
+        "action": "see",
+        "target": "还没有收支记录"
+       },
+       {
+        "action": "see",
+        "target": "0.00"
+       }
+      ]
+     },
+     {
+      "name": "刷新后保留记录及汇总",
+      "steps": [
+       {
+        "action": "fill",
+        "target": "金额",
+        "value": "20"
+       },
+       {
+        "action": "fill",
+        "target": "这笔钱用在了哪里？",
+        "value": "工资"
+       },
+       {
+        "action": "click",
+        "target": "收入"
+       },
+       {
+        "action": "click",
+        "target": "记一笔"
+       },
+       {
+        "action": "reload"
+       },
+       {
+        "action": "see",
+        "target": "工资"
+       },
+       {
+        "action": "see",
+        "target": "20.00"
+       },
+       {
+        "action": "see",
+        "target": "共 1 笔"
+       }
+      ]
+     }
+    ],
+    "manual": [
+     "支出与收入按钮的选中态",
+     "支出和收入的颜色区分"
+    ]
+   }
+  },
+  {
+   "key": "quiz",
+   "bug": {
+    "kind": "状态重置",
+    "name": "再来一次后，上次的答案还选着"
+   },
+   "correct": {
+    "count": 6,
+    "false_alarms": [],
+    "tests": [
+     {
+      "name": "首屏仅显示第一题且未选择时不能进入下一题",
+      "steps": [
+       {
+        "action": "see",
+        "target": "第 1 / 3 题"
+       },
+       {
+        "action": "see",
+        "target": "1+1 等于几"
+       },
+       {
+        "action": "not_see",
+        "target": "中国的首都是哪里"
+       },
+       {
+        "action": "click",
+        "target": "下一题"
+       },
+       {
+        "action": "see",
+        "target": "1+1 等于几"
+       },
+       {
+        "action": "not_see",
+        "target": "中国的首都是哪里"
+       }
+      ]
+     },
+     {
+      "name": "三题全部答错时显示零分",
+      "steps": [
+       {
+        "action": "click",
+        "target": "1"
+       },
+       {
+        "action": "click",
+        "target": "下一题"
+       },
+       {
+        "action": "see",
+        "target": "中国的首都是哪里"
+       },
+       {
+        "action": "click",
+        "target": "上海"
+       },
+       {
+        "action": "click",
+        "target": "下一题"
+       },
+       {
+        "action": "see",
+        "target": "一年有几个月"
+       },
+       {
+        "action": "click",
+        "target": "10"
+       },
+       {
+        "action": "click",
+        "target": "交卷"
+       },
+       {
+        "action": "see",
+        "target": "得分：0 / 3"
+       }
+      ]
+     },
+     {
+      "name": "只答对第一题时显示一分",
+      "steps": [
+       {
+        "action": "click",
+        "target": "2"
+       },
+       {
+        "action": "click",
+        "target": "下一题"
+       },
+       {
+        "action": "click",
+        "target": "上海"
+       },
+       {
+        "action": "click",
+        "target": "下一题"
+       },
+       {
+        "action": "click",
+        "target": "10"
+       },
+       {
+        "action": "click",
+        "target": "交卷"
+       },
+       {
+        "action": "see",
+        "target": "得分：1 / 3"
+       }
+      ]
+     },
+     {
+      "name": "答对前两题时显示两分",
+      "steps": [
+       {
+        "action": "click",
+        "target": "2"
+       },
+       {
+        "action": "click",
+        "target": "下一题"
+       },
+       {
+        "action": "click",
+        "target": "北京"
+       },
+       {
+        "action": "click",
+        "target": "下一题"
+       },
+       {
+        "action": "click",
+        "target": "10"
+       },
+       {
+        "action": "click",
+        "target": "交卷"
+       },
+       {
+        "action": "see",
+        "target": "得分：2 / 3"
+       }
+      ]
+     },
+     {
+      "name": "三题全部答对时显示三分",
+      "steps": [
+       {
+        "action": "click",
+        "target": "2"
+       },
+       {
+        "action": "click",
+        "target": "下一题"
+       },
+       {
+        "action": "click",
+        "target": "北京"
+       },
+       {
+        "action": "click",
+        "target": "下一题"
+       },
+       {
+        "action": "click",
+        "target": "12"
+       },
+       {
+        "action": "click",
+        "target": "交卷"
+       },
+       {
+        "action": "see",
+        "target": "得分：3 / 3"
+       }
+      ]
+     },
+     {
+      "name": "结果页隐藏题目且再来一次会清空选择并回到第一题",
+      "steps": [
+       {
+        "action": "click",
+        "target": "2"
+       },
+       {
+        "action": "click",
+        "target": "下一题"
+       },
+       {
+        "action": "click",
+        "target": "北京"
+       },
+       {
+        "action": "click",
+        "target": "下一题"
+       },
+       {
+        "action": "click",
+        "target": "12"
+       },
+       {
+        "action": "click",
+        "target": "交卷"
+       },
+       {
+        "action": "not_see",
+        "target": "一年有几个月"
+       },
+       {
+        "action": "click",
+        "target": "再来一次"
+       },
+       {
+        "action": "see",
+        "target": "第 1 / 3 题"
+       },
+       {
+        "action": "see",
+        "target": "1+1 等于几"
+       },
+       {
+        "action": "click",
+        "target": "下一题"
+       },
+       {
+        "action": "see",
+        "target": "1+1 等于几"
+       }
+      ]
+     }
+    ],
+    "manual": []
+   },
+   "broken": {
+    "count": 6,
+    "false_alarms": [],
+    "found_by": [
+     "结果页不显示题目且再来一次会清空选择：应当看到“1+1 等于几”，但没有看到"
+    ],
+    "tests": [
+     {
+      "name": "首屏仅显示第一题且未选答案不能进入下一题",
+      "steps": [
+       {
+        "action": "see",
+        "target": "第 1 / 3 题"
+       },
+       {
+        "action": "see",
+        "target": "1+1 等于几"
+       },
+       {
+        "action": "not_see",
+        "target": "中国的首都是哪里"
+       },
+       {
+        "action": "click",
+        "target": "下一题"
+       },
+       {
+        "action": "see",
+        "target": "1+1 等于几"
+       },
+       {
+        "action": "not_see",
+        "target": "中国的首都是哪里"
+       }
+      ]
+     },
+     {
+      "name": "三道题全部答错时得零分",
+      "steps": [
+       {
+        "action": "click",
+        "target": "1"
+       },
+       {
+        "action": "click",
+        "target": "下一题"
+       },
+       {
+        "action": "click",
+        "target": "上海"
+       },
+       {
+        "action": "click",
+        "target": "下一题"
+       },
+       {
+        "action": "click",
+        "target": "10"
+       },
+       {
+        "action": "click",
+        "target": "交卷"
+       },
+       {
+        "action": "see",
+        "target": "得分：0 / 3"
+       }
+      ]
+     },
+     {
+      "name": "只答对第一题时得一分",
+      "steps": [
+       {
+        "action": "click",
+        "target": "2"
+       },
+       {
+        "action": "click",
+        "target": "下一题"
+       },
+       {
+        "action": "click",
+        "target": "上海"
+       },
+       {
+        "action": "click",
+        "target": "下一题"
+       },
+       {
+        "action": "click",
+        "target": "10"
+       },
+       {
+        "action": "click",
+        "target": "交卷"
+       },
+       {
+        "action": "see",
+        "target": "得分：1 / 3"
+       }
+      ]
+     },
+     {
+      "name": "答对前两题时得两分",
+      "steps": [
+       {
+        "action": "click",
+        "target": "2"
+       },
+       {
+        "action": "click",
+        "target": "下一题"
+       },
+       {
+        "action": "click",
+        "target": "北京"
+       },
+       {
+        "action": "click",
+        "target": "下一题"
+       },
+       {
+        "action": "click",
+        "target": "10"
+       },
+       {
+        "action": "click",
+        "target": "交卷"
+       },
+       {
+        "action": "see",
+        "target": "得分：2 / 3"
+       }
+      ]
+     },
+     {
+      "name": "三道题全部答对时得三分",
+      "steps": [
+       {
+        "action": "click",
+        "target": "2"
+       },
+       {
+        "action": "click",
+        "target": "下一题"
+       },
+       {
+        "action": "click",
+        "target": "北京"
+       },
+       {
+        "action": "click",
+        "target": "下一题"
+       },
+       {
+        "action": "click",
+        "target": "12"
+       },
+       {
+        "action": "click",
+        "target": "交卷"
+       },
+       {
+        "action": "see",
+        "target": "得分：3 / 3"
+       }
+      ]
+     },
+     {
+      "name": "结果页不显示题目且再来一次会清空选择",
+      "steps": [
+       {
+        "action": "click",
+        "target": "2"
+       },
+       {
+        "action": "click",
+        "target": "下一题"
+       },
+       {
+        "action": "click",
+        "target": "北京"
+       },
+       {
+        "action": "click",
+        "target": "下一题"
+       },
+       {
+        "action": "click",
+        "target": "12"
+       },
+       {
+        "action": "click",
+        "target": "交卷"
+       },
+       {
+        "action": "not_see",
+        "target": "一年有几个月"
+       },
+       {
+        "action": "click",
+        "target": "再来一次"
+       },
+       {
+        "action": "see",
+        "target": "第 1 / 3 题"
+       },
+       {
+        "action": "see",
+        "target": "1+1 等于几"
+       },
+       {
+        "action": "click",
+        "target": "下一题"
+       },
+       {
+        "action": "see",
+        "target": "1+1 等于几"
+       },
+       {
+        "action": "not_see",
+        "target": "中国的首都是哪里"
+       }
+      ]
+     }
+    ],
+    "manual": []
+   }
+  },
+  {
+   "key": "tictactoe",
+   "bug": {
+    "kind": "覆盖盲区",
+    "name": "从右上到左下的斜线连成三个，不算获胜"
+   },
+   "correct": {
+    "count": 6,
+    "false_alarms": [],
+    "tests": [
+     {
+      "name": "初始棋盘有九个空格且由 X 先手",
+      "steps": [
+       {
+        "action": "see",
+        "target": "轮到 X"
+       },
+       {
+        "action": "see",
+        "target": "第1格，空"
+       },
+       {
+        "action": "see",
+        "target": "第2格，空"
+       },
+       {
+        "action": "see",
+        "target": "第3格，空"
+       },
+       {
+        "action": "see",
+        "target": "第4格，空"
+       },
+       {
+        "action": "see",
+        "target": "第5格，空"
+       },
+       {
+        "action": "see",
+        "target": "第6格，空"
+       },
+       {
+        "action": "see",
+        "target": "第7格，空"
+       },
+       {
+        "action": "see",
+        "target": "第8格，空"
+       },
+       {
+        "action": "see",
+        "target": "第9格，空"
+       }
+      ]
+     },
+     {
+      "name": "双方交替落子且已占格不能重复落子",
+      "steps": [
+       {
+        "action": "click",
+        "target": "第1格"
+       },
+       {
+        "action": "see",
+        "target": "第1格，X"
+       },
+       {
+        "action": "see",
+        "target": "轮到 O"
+       },
+       {
+        "action": "click",
+        "target": "第2格"
+       },
+       {
+        "action": "see",
+        "target": "第2格，O"
+       },
+       {
+        "action": "see",
+        "target": "轮到 X"
+       },
+       {
+        "action": "click",
+        "target": "第1格"
+       },
+       {
+        "action": "see",
+        "target": "第1格，X"
+       },
+       {
+        "action": "see",
+        "target": "轮到 X"
+       }
+      ]
+     },
+     {
+      "name": "X 横向连成一线后获胜并锁定棋盘",
+      "steps": [
+       {
+        "action": "click",
+        "target": "第1格"
+       },
+       {
+        "action": "click",
+        "target": "第4格"
+       },
+       {
+        "action": "click",
+        "target": "第2格"
+       },
+       {
+        "action": "click",
+        "target": "第5格"
+       },
+       {
+        "action": "click",
+        "target": "第3格"
+       },
+       {
+        "action": "see",
+        "target": "X 获胜"
+       },
+       {
+        "action": "click",
+        "target": "第7格"
+       },
+       {
+        "action": "see",
+        "target": "第7格，空"
+       },
+       {
+        "action": "see",
+        "target": "X 获胜"
+       }
+      ]
+     },
+     {
+      "name": "O 横向连成一线后获胜",
+      "steps": [
+       {
+        "action": "click",
+        "target": "第1格"
+       },
+       {
+        "action": "click",
+        "target": "第4格"
+       },
+       {
+        "action": "click",
+        "target": "第2格"
+       },
+       {
+        "action": "click",
+        "target": "第5格"
+       },
+       {
+        "action": "click",
+        "target": "第9格"
+       },
+       {
+        "action": "click",
+        "target": "第6格"
+       },
+       {
+        "action": "see",
+        "target": "O 获胜"
+       }
+      ]
+     },
+     {
+      "name": "棋盘下满且无人连线时显示平局",
+      "steps": [
+       {
+        "action": "click",
+        "target": "第1格"
+       },
+       {
+        "action": "click",
+        "target": "第2格"
+       },
+       {
+        "action": "click",
+        "target": "第3格"
+       },
+       {
+        "action": "click",
+        "target": "第5格"
+       },
+       {
+        "action": "click",
+        "target": "第4格"
+       },
+       {
+        "action": "click",
+        "target": "第7格"
+       },
+       {
+        "action": "click",
+        "target": "第8格"
+       },
+       {
+        "action": "click",
+        "target": "第9格"
+       },
+       {
+        "action": "click",
+        "target": "第6格"
+       },
+       {
+        "action": "see",
+        "target": "平局"
+       }
+      ]
+     },
+     {
+      "name": "进行中和终局后均可立即恢复初始状态",
+      "steps": [
+       {
+        "action": "click",
+        "target": "第1格"
+       },
+       {
+        "action": "click",
+        "target": "重新开始"
+       },
+       {
+        "action": "see",
+        "target": "轮到 X"
+       },
+       {
+        "action": "see",
+        "target": "第1格，空"
+       },
+       {
+        "action": "click",
+        "target": "第1格"
+       },
+       {
+        "action": "click",
+        "target": "第4格"
+       },
+       {
+        "action": "click",
+        "target": "第2格"
+       },
+       {
+        "action": "click",
+        "target": "第5格"
+       },
+       {
+        "action": "click",
+        "target": "第3格"
+       },
+       {
+        "action": "see",
+        "target": "X 获胜"
+       },
+       {
+        "action": "click",
+        "target": "重新开始"
+       },
+       {
+        "action": "see",
+        "target": "轮到 X"
+       },
+       {
+        "action": "see",
+        "target": "第1格，空"
+       },
+       {
+        "action": "see",
+        "target": "第2格，空"
+       },
+       {
+        "action": "see",
+        "target": "第3格，空"
+       }
+      ]
+     }
+    ],
+    "manual": []
+   },
+   "broken": {
+    "count": 6,
+    "false_alarms": [],
+    "found_by": [],
+    "tests": [
+     {
+      "name": "初始棋盘九格为空且由X先手",
+      "steps": [
+       {
+        "action": "see",
+        "target": "轮到 X"
+       },
+       {
+        "action": "see",
+        "target": "第1格，空"
+       },
+       {
+        "action": "see",
+        "target": "第2格，空"
+       },
+       {
+        "action": "see",
+        "target": "第3格，空"
+       },
+       {
+        "action": "see",
+        "target": "第4格，空"
+       },
+       {
+        "action": "see",
+        "target": "第5格，空"
+       },
+       {
+        "action": "see",
+        "target": "第6格，空"
+       },
+       {
+        "action": "see",
+        "target": "第7格，空"
+       },
+       {
+        "action": "see",
+        "target": "第8格，空"
+       },
+       {
+        "action": "see",
+        "target": "第9格，空"
+       }
+      ]
+     },
+     {
+      "name": "双方交替落子且已占格不能重复落子",
+      "steps": [
+       {
+        "action": "click",
+        "target": "第1格，空"
+       },
+       {
+        "action": "see",
+        "target": "第1格，X"
+       },
+       {
+        "action": "see",
+        "target": "轮到 O"
+       },
+       {
+        "action": "click",
+        "target": "第2格，空"
+       },
+       {
+        "action": "see",
+        "target": "第2格，O"
+       },
+       {
+        "action": "see",
+        "target": "轮到 X"
+       },
+       {
+        "action": "click",
+        "target": "第1格，X"
+       },
+       {
+        "action": "see",
+        "target": "第1格，X"
+       },
+       {
+        "action": "see",
+        "target": "第2格，O"
+       },
+       {
+        "action": "see",
+        "target": "轮到 X"
+       }
+      ]
+     },
+     {
+      "name": "X连成横线获胜且终局后锁定棋盘",
+      "steps": [
+       {
+        "action": "click",
+        "target": "第1格，空"
+       },
+       {
+        "action": "click",
+        "target": "第4格，空"
+       },
+       {
+        "action": "click",
+        "target": "第2格，空"
+       },
+       {
+        "action": "click",
+        "target": "第5格，空"
+       },
+       {
+        "action": "click",
+        "target": "第3格，空"
+       },
+       {
+        "action": "see",
+        "target": "X 获胜"
+       },
+       {
+        "action": "click",
+        "target": "第9格，空"
+       },
+       {
+        "action": "see",
+        "target": "第9格，空"
+       },
+       {
+        "action": "see",
+        "target": "X 获胜"
+       }
+      ]
+     },
+     {
+      "name": "O连成竖线获胜且终局后可重新开始",
+      "steps": [
+       {
+        "action": "click",
+        "target": "第1格，空"
+       },
+       {
+        "action": "click",
+        "target": "第4格，空"
+       },
+       {
+        "action": "click",
+        "target": "第2格，空"
+       },
+       {
+        "action": "click",
+        "target": "第5格，空"
+       },
+       {
+        "action": "click",
+        "target": "第9格，空"
+       },
+       {
+        "action": "click",
+        "target": "第6格，空"
+       },
+       {
+        "action": "see",
+        "target": "O 获胜"
+       },
+       {
+        "action": "click",
+        "target": "重新开始"
+       },
+       {
+        "action": "see",
+        "target": "轮到 X"
+       },
+       {
+        "action": "see",
+        "target": "第1格，空"
+       },
+       {
+        "action": "see",
+        "target": "第6格，空"
+       }
+      ]
+     },
+     {
+      "name": "棋盘下满且无人获胜时显示平局",
+      "steps": [
+       {
+        "action": "click",
+        "target": "第1格，空"
+       },
+       {
+        "action": "click",
+        "target": "第2格，空"
+       },
+       {
+        "action": "click",
+        "target": "第3格，空"
+       },
+       {
+        "action": "click",
+        "target": "第5格，空"
+       },
+       {
+        "action": "click",
+        "target": "第4格，空"
+       },
+       {
+        "action": "click",
+        "target": "第7格，空"
+       },
+       {
+        "action": "click",
+        "target": "第8格，空"
+       },
+       {
+        "action": "click",
+        "target": "第9格，空"
+       },
+       {
+        "action": "click",
+        "target": "第6格，空"
+       },
+       {
+        "action": "see",
+        "target": "平局"
+       }
+      ]
+     },
+     {
+      "name": "对局进行中重新开始恢复初始状态",
+      "steps": [
+       {
+        "action": "click",
+        "target": "第1格，空"
+       },
+       {
+        "action": "click",
+        "target": "第2格，空"
+       },
+       {
+        "action": "click",
+        "target": "重新开始"
+       },
+       {
+        "action": "see",
+        "target": "轮到 X"
+       },
+       {
+        "action": "see",
+        "target": "第1格，空"
+       },
+       {
+        "action": "see",
+        "target": "第2格，空"
+       }
+      ]
+     }
+    ],
+    "manual": [
+     "窄屏下棋盘完整显示",
+     "棋盘居中且格子大小一致"
+    ]
+   }
+  }
+ ]
+}

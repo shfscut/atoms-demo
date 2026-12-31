@@ -1,0 +1,154 @@
+[
+ {
+  "key": "todo",
+  "attempt": 1,
+  "stage": "generate",
+  "count": 4,
+  "failed": [],
+  "changed": []
+ },
+ {
+  "key": "snake",
+  "attempt": 1,
+  "stage": "generate",
+  "count": 4,
+  "failed": [],
+  "changed": []
+ },
+ {
+  "key": "mortgage",
+  "attempt": 1,
+  "stage": "generate",
+  "count": 3,
+  "failed": [],
+  "changed": []
+ },
+ {
+  "key": "ledger",
+  "attempt": 1,
+  "stage": "generate",
+  "count": 4,
+  "failed": [],
+  "changed": []
+ },
+ {
+  "key": "quiz",
+  "attempt": 1,
+  "stage": "generate",
+  "count": 3,
+  "failed": [],
+  "changed": []
+ },
+ {
+  "key": "tictactoe",
+  "attempt": 1,
+  "stage": "generate",
+  "count": 5,
+  "failed": [],
+  "changed": [
+   "下满是平局"
+  ]
+ },
+ {
+  "key": "todo",
+  "attempt": 2,
+  "stage": "generate",
+  "count": 4,
+  "failed": [],
+  "changed": []
+ },
+ {
+  "key": "snake",
+  "attempt": 2,
+  "stage": "generate",
+  "count": 4,
+  "failed": [],
+  "changed": []
+ },
+ {
+  "key": "mortgage",
+  "attempt": 2,
+  "stage": "generate",
+  "count": 3,
+  "failed": [
+   "100 万 3.6% 30 年：应当看到“4546.45”，但没有看到",
+   "50 万 4.2% 20 年：应当看到“3082.85”，但没有看到",
+   "利率为 0 也能算：应当看到“10000.00”，但没有看到"
+  ],
+  "changed": []
+ },
+ {
+  "key": "ledger",
+  "attempt": 2,
+  "stage": "generate",
+  "count": 4,
+  "failed": [],
+  "changed": []
+ },
+ {
+  "key": "quiz",
+  "attempt": 2,
+  "stage": "generate",
+  "count": 3,
+  "failed": [],
+  "changed": []
+ },
+ {
+  "key": "tictactoe",
+  "attempt": 2,
+  "stage": "generate",
+  "count": 5,
+  "failed": [],
+  "changed": [
+   "下满是平局"
+  ]
+ },
+ {
+  "key": "todo",
+  "attempt": 3,
+  "stage": "generate",
+  "count": 4,
+  "failed": [],
+  "changed": []
+ },
+ {
+  "key": "snake",
+  "attempt": 3,
+  "stage": "generate",
+  "count": 4,
+  "failed": [],
+  "changed": []
+ },
+ {
+  "key": "mortgage",
+  "attempt": 3,
+  "stage": "generate",
+  "count": 3,
+  "failed": [],
+  "changed": []
+ },
+ {
+  "key": "ledger",
+  "attempt": 3,
+  "stage": "generate",
+  "count": 4,
+  "failed": [],
+  "changed": []
+ },
+ {
+  "key": "quiz",
+  "attempt": 3,
+  "stage": "generate",
+  "count": 3,
+  "failed": [],
+  "changed": []
+ },
+ {
+  "key": "tictactoe",
+  "attempt": 3,
+  "stage": "generate",
+  "count": 5,
+  "failed": [],
+  "changed": []
+ }
+]

@@ -1,0 +1,141 @@
+{
+ "spent_cny": 2.05,
+ "results": [
+  {
+   "key": "todo",
+   "attempt": 1,
+   "stages": {
+    "generate": {
+     "status": "succeeded",
+     "reason": null,
+     "seconds": 137,
+     "seconds_until_usable": 69,
+     "cost_cny": 1.04,
+     "tokens": [
+      44895,
+      6658
+     ],
+     "model": "kimi-k3.1-pro",
+     "errors": [
+      "test"
+     ],
+     "own_tests": [
+      {
+       "count": 6,
+       "failed": [
+        "添加待办后显示在列表中、清空输入框并更新计数：应当看到“要做什么？”，但没有看到"
+       ]
+      },
+      {
+       "count": 6,
+       "failed": []
+      }
+     ],
+     "checks": [
+      {
+       "name": "添加后显示并计数",
+       "ok": true
+      },
+      {
+       "name": "勾选后按未完成筛选",
+       "ok": true
+      },
+      {
+       "name": "只删除选中的一条",
+       "ok": true
+      },
+      {
+       "name": "刷新后内容和状态都在",
+       "ok": true
+      }
+     ]
+    },
+    "edit": {
+     "status": "succeeded",
+     "reason": null,
+     "seconds": 74,
+     "seconds_until_usable": 44,
+     "cost_cny": 0.69,
+     "tokens": [
+      32252,
+      3976
+     ],
+     "model": "kimi-k3.1-pro",
+     "errors": [],
+     "own_tests": [
+      {
+       "count": 6,
+       "failed": []
+      }
+     ],
+     "checks": [
+      {
+       "name": "添加后显示并计数",
+       "ok": true
+      },
+      {
+       "name": "勾选后按未完成筛选",
+       "ok": true
+      },
+      {
+       "name": "只删除选中的一条",
+       "ok": true
+      },
+      {
+       "name": "刷新后内容和状态都在",
+       "ok": true
+      },
+      {
+       "name": "清除已完成只删已完成的",
+       "ok": true
+      }
+     ]
+    },
+    "break": {
+     "status": "succeeded",
+     "reason": null,
+     "seconds": 28,
+     "seconds_until_usable": 23,
+     "cost_cny": 0.32,
+     "tokens": [
+      22039,
+      506
+     ],
+     "model": "kimi-k3.1-pro",
+     "errors": [
+      "runtime"
+     ],
+     "own_tests": [
+      {
+       "count": 6,
+       "failed": []
+      }
+     ],
+     "checks": [
+      {
+       "name": "添加后显示并计数",
+       "ok": true
+      },
+      {
+       "name": "勾选后按未完成筛选",
+       "ok": true
+      },
+      {
+       "name": "只删除选中的一条",
+       "ok": true
+      },
+      {
+       "name": "刷新后内容和状态都在",
+       "ok": true
+      },
+      {
+       "name": "清除已完成只删已完成的",
+       "ok": true
+      }
+     ]
+    }
+   },
+   "project_id": "1087d41fe5c24c2499271ac8ea485d16"
+  }
+ ]
+}
