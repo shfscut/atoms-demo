@@ -45,6 +45,7 @@ SPEC = "/SPEC.md"
 TESTS = "/TESTS.json"
 OURS = (SPEC, TESTS)  # Kept with each version, but not part of the app.
 TINA_TIMEOUT = 120
+BROWSER_TIMEOUT = 30 * 60  # A page in the background does nothing until the visitor returns to it.
 USER_MESSAGES = {RunKind.repair: "", RunKind.break_: "", RunKind.retry: "再试一次"}  # Others use the prompt.
 
 
@@ -133,8 +134,8 @@ class RunManager:
         break_app: Callable[[Files, str], Awaitable[Files | None]] | None = None,
         run_emma: Callable[..., Awaitable[EmmaResult]] | None = None,
         run_tina: Callable[..., Awaitable[TinaResult]] | None = None,
-        verify_timeout: float = 60,
-        tests_timeout: float = 120,
+        verify_timeout: float = BROWSER_TIMEOUT,
+        tests_timeout: float = BROWSER_TIMEOUT,
         work_timeout: float = 600,
         concurrency: int = 3,
     ):

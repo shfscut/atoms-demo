@@ -3,7 +3,9 @@ import monitor from './monitor.js?raw'
 import tester from './tester.js?raw'
 
 /** Forms are allowed so that their submit handlers run; the CSP stops them from sending anything. */
-export const SANDBOX = 'allow-scripts allow-forms'
+export const TEST_SANDBOX = 'allow-scripts allow-forms'
+/** The visitor can also export files. Tests cannot, or they would fill the downloads folder. */
+export const SANDBOX = `${TEST_SANDBOX} allow-downloads`
 
 const CSP = [
   "default-src 'none'",

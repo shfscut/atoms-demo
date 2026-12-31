@@ -127,5 +127,13 @@ async def test_too_many_runs_at_once(db, owner, settings):
             await check(db, owner.id, "x")
 
 
+async def test_runs_that_wait_for_a_browser_leave_room_for_others(db, project, owner, settings):
+    settings.max_active_runs = 1
+    db.add(Run(project_id=project.id, session_id=owner.id, kind=RunKind.repair, ip_hash="ip", status=RunStatus.verifying))
+    await db.commit()
+    for check in (check_limits, check_auto_repair):
+        await check(db, owner.id, "x")
+
+
 def test_list_price_of_the_model_in_use():
     assert cost_cny(Usage(1_000_000, 1_000_000, 0), "kimi-k3.1-pro") == Decimal(81)

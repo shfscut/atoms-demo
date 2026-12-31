@@ -1,6 +1,6 @@
 import { JSDOM } from 'jsdom'
 import { expect, test } from 'vitest'
-import { buildSrcdoc, SANDBOX } from './srcdoc'
+import { buildSrcdoc, SANDBOX, TEST_SANDBOX } from './srcdoc'
 
 test('nothing in the app can end the script early', () => {
   const tricky = '</script><!--<script>'
@@ -29,5 +29,10 @@ test('blocks the network', () => {
 
 test('forms work but the app stays isolated from this page', () => {
   // Without allow-forms the browser never fires "submit", so every form in a generated app would be dead.
-  expect(SANDBOX.split(' ').sort()).toEqual(['allow-forms', 'allow-scripts'])
+  expect(TEST_SANDBOX.split(' ').sort()).toEqual(['allow-forms', 'allow-scripts'])
+})
+
+test('only the visitor can download files, not the tests in the background', () => {
+  expect(SANDBOX.split(' ').sort()).toEqual(['allow-downloads', 'allow-forms', 'allow-scripts'])
+  expect(TEST_SANDBOX).not.toContain('allow-downloads')
 })

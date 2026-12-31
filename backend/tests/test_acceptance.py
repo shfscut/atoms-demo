@@ -204,6 +204,21 @@ async def test_closing_the_page_does_not_fail_the_run(make, project):
     assert len(await runs_of(project.id)) == 1
 
 
+async def test_coming_back_late_continues_the_same_run(db):
+    """Visitors look at something else while the app is made. The run has to be there when they return."""
+    manager = RunManager(run_alex=None, build=None)
+    assert manager._verify_timeout == manager._tests_timeout == 30 * 60
+
+
+async def test_a_page_that_cannot_test_ends_the_waiting(make, project):
+    manager = make(APP, tina=FakeTina(checklist("能添加")))
+    run = await starter(manager, project)()
+    version_id = await verifying(run)
+    await accept(manager, run, version_id)  # No results at all.
+    assert (await until(run.id, *FINISHED)).status == RunStatus.succeeded
+    assert (await check_events(run.id))[-1]["results"] == []
+
+
 async def test_a_report_of_the_wrong_length_is_not_believed(make, project):
     manager = make(APP, tina=FakeTina(checklist("能添加")))
     run = await starter(manager, project)()
